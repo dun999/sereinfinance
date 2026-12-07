@@ -103,7 +103,7 @@ The matching and risk rules follow [the published rules of Hyperliquid](https://
 LPs deposit USDC and get vault shares. The vault has four functions:
 
 - It supplies the margin for traders.
-- It quotes each book with four price levels around the oracle price.
+- It quotes each book with six price levels on each side of the oracle price.
 - It takes positions in backstop liquidations.
 - It gets 80% of trading fees and 80% of margin fees.
 

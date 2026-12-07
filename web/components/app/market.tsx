@@ -194,6 +194,9 @@ function Book({ mi, book, m, mine, onPrice }: { mi: number; book?: BookView; m?:
           </div>
         </div>
       )}
+      <footer className="ob-foot" title="This is Serein's own on-chain order book. The same margin can also trade on Phoenix Perpetuals through a Serein-owned account, so funds can only come back to Serein. The route is built and tested against Phoenix's real programs. Phoenix Perps runs only on mainnet, so devnet uses this book.">
+        On-chain book <span aria-hidden="true">·</span> <b>Phoenix</b> route at mainnet
+      </footer>
     </section>
   );
 }

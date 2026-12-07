@@ -2,7 +2,7 @@
 
 Serein is a perpetuals exchange on Solana where margin can come from future yield. A trader deposits USDC collateral, which is split across three yield sources and never traded. The trader draws margin sized from what that collateral will earn, and trades it on an on-chain order book. If the margin is lost, the collateral's yield pays the debt back. Then the collateral unlocks.
 
-The program ID is `8z3oPgzDjcKxn861FDW9pbb7a8PeHKHhjnJxixEDDdkc`. Amounts use six decimal places. The [TypeScript SDK](sdk/src) ships the instruction and account schemas, and it also reads state and builds instructions. The previous single-position version (v1, `FFbpVVQ6D9TLHQ2f1jsWEe3H2x5P1QMnN623TeHPH5Ci`) also remains on devnet. Its source is archived in `.snapshots/`.
+The program ID is `8z3oPgzDjcKxn861FDW9pbb7a8PeHKHhjnJxixEDDdkc`. Amounts use six decimal places. The [TypeScript SDK](sdk/src) ships the instruction and account schemas, and it also reads state and builds instructions. The previous single-position version (v1, `FFbpVVQ6D9TLHQ2f1jsWEe3H2x5P1QMnN623TeHPH5Ci`) also remains on devnet. Its source is not in this repository.
 
 ## Exchange: Hyperliquid's rules, on Solana
 
@@ -80,7 +80,7 @@ LPs deposit USDC for vault shares. Share price is the vault's net asset value pe
 
 The vault earns 80% of trading fees and 80% of margin fees. In exchange it market-makes and takes over backstop liquidations:
 
-- **Market making.** The keeper quotes every book from the vault's trading account through `replace_quotes`. Quotes are a four-level ladder at 4, 10, 20 and 35 bps from the oracle, with inventory skew.
+- **Market making.** The keeper quotes every book from the vault's trading account through `replace_quotes`. Quotes are a six-level ladder at 3, 6, 10, 16, 24 and 35 bps from the oracle, with inventory skew.
 - **Backstop.** Positions the book cannot absorb move into the vault's trading account.
 
 LP withdrawals are limited to vault cash.
