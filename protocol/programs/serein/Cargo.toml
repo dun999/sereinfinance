@@ -1,0 +1,42 @@
+[package]
+name = "serein"
+version = "0.1.0"
+description = "Yield-backed trading on Solana devnet"
+edition.workspace = true
+rust-version.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+name = "serein"
+
+[features]
+default = []
+phoenix = ["dep:phoenix-rise-ix", "dep:solana-instructions-sysvar"]
+cpi = ["no-entrypoint"]
+no-entrypoint = []
+no-log-ix-name = []
+idl-build = ["anchor-lang/idl-build", "anchor-spl/idl-build"]
+anchor-debug = []
+custom-heap = []
+custom-panic = []
+
+[dependencies]
+phoenix-rise-ix = { version = "=0.14.0", features = ["solana"], optional = true }
+solana-instructions-sysvar = { version = "=3.0.1", optional = true }
+anchor-lang = { version = "=1.2.0", features = ["init-if-needed"] }
+anchor-spl = "=1.2.0"
+bytemuck = { version = "1", features = ["derive", "min_const_generics"] }
+
+[dev-dependencies]
+base64 = "0.22"
+sha2 = "0.10"
+serde_json = "1"
+litesvm = "=0.16.0"
+solana-message = "4.2.4"
+solana-transaction = "4.1.5"
+solana-signer = "3.0.0"
+solana-keypair = "3.0.1"
+solana-account = "4.3.2"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("solana"))'] }

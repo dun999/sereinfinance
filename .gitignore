@@ -1,0 +1,31 @@
+# Dependencies and build output
+node_modules/
+.next/
+out/
+target/
+test-ledger/
+.surfpool/
+.anchor/
+*.tsbuildinfo
+next-env.d.ts
+*.log
+
+# Secrets: environment files, keys and wallets
+.env
+.env.*
+*.pem
+*keypair*.json
+id.json
+wallet*.json
+
+# Internal files
+.snapshots/
+references/
+pitch/
+site/
+PLAN.md
+AGENTS.md
+CLAUDE.md
+.claude/
+.codex/
+.DS_Store

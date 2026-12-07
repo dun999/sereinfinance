@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <style>.t{fill:#0D0D0F}@media (prefers-color-scheme:dark){.t{fill:#FFFFFF}}</style>
+  <defs>
+    <linearGradient id="g" gradientUnits="userSpaceOnUse" x1="2" x2="22" y1="0" y2="0"><stop offset="0" stop-color="#3A6BFF"/><stop offset=".35" stop-color="#8A5CF6"/><stop offset=".68" stop-color="#EC4899"/><stop offset="1" stop-color="#FF7A3D"/></linearGradient>
+    <clipPath id="d"><circle cx="12" cy="12" r="10"/></clipPath>
+  </defs>
+  <g clip-path="url(#d)"><path class="t" d="M0 11.1C7 5.1 17 17.1 24 11.1V0H0Z"/><path d="M0 12.9C7 6.9 17 18.9 24 12.9V24H0Z" fill="url(#g)"/></g>
+</svg>

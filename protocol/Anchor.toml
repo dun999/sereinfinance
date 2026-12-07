@@ -1,0 +1,22 @@
+skip_local_validator = true
+
+[toolchain]
+
+[features]
+resolution = true
+skip-lint = false
+
+[programs.localnet]
+serein = "8z3oPgzDjcKxn861FDW9pbb7a8PeHKHhjnJxixEDDdkc"
+
+[programs.devnet]
+serein = "8z3oPgzDjcKxn861FDW9pbb7a8PeHKHhjnJxixEDDdkc"
+
+[provider]
+cluster = "localnet"
+wallet = "~/.config/solana/serein-devnet.json"
+
+[scripts]
+test = "cargo test"
+
+[hooks]
