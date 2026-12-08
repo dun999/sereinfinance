@@ -6,6 +6,19 @@ Serein is a perpetual futures exchange on Solana devnet. A trader deposits USDC 
 >
 > Serein operates on Solana devnet only. The program has known open issues. It has not had an independent audit.
 
+## Hackathon build timeline
+
+The v1 prototype tested whether future yield on a USDC deposit could repay a loss on a single position traded against a house account. V2 expanded it into an exchange where traders share margin across markets and trade against an on-chain order book. The first v2 deployment preceded the hackathon. During the event, we upgraded the exchange and tightened how it accounts for open orders and trading losses.
+
+All times below are Jakarta time (UTC+7). The Solana Perps and Prediction Markets hackathon opened on December 1, 2026 at 20:30. [Event details](https://hackathons.solana.com/hackathons/perps-and-prediction-markets)
+
+| Date (2026) | Milestone | Record |
+| --- | --- | --- |
+| Nov 28, 12:13 | **V1 prototype.** We deployed the program used to test the yield-backed margin idea. A trader could draw margin from the liquidity pool, open and close one position, and use collateral yield to repay debt. | [V1 deployment](https://explorer.solana.com/tx/4Lnscgi18V1qhrmC5jX6YNCsQ6VC1xUuc6Q6Wa5B65qMcZysXh2SbQsgH5LZH7mCATFDxcBrRB1epx18Wq2tV4XV?cluster=devnet) · [Yield model snapshot](model/snapshot.json) |
+| Dec 1, 03:58 | **First v2 deployment.** The exchange program went live on devnet before the event opened that evening. | [V2 deployment](https://explorer.solana.com/tx/YpEnddz26L1oAfcQH9wtBFc7Miei5cQU4w7gJPooTJyvhqExRHncFq8PewXAMfdda5bBfAiwaMWdRK5X1ek6kBe?cluster=devnet) |
+| Dec 2 and 7 | **Hackathon upgrades.** We upgraded the v2 program on both dates. The Dec 7 repository snapshot includes the SOL, BTC and ETH markets, trading app, TypeScript SDK and keeper. | [Dec 2 upgrade](https://explorer.solana.com/tx/2th2mpxB3LfbRxRiQxFisNDcBaVQwuSxYR3AqWJzerRcgZVQf86bcVPDvvhcpq4CbQP71iFxAyWkTP9oB2i8BCtD?cluster=devnet) · [Dec 7 upgrade](https://explorer.solana.com/tx/TB2MV3kqEW29eF2iew6S3x9pjfs9XVvkwJCnTGNfyjjVNbZLXwxShHXh58oLeoZMtwXf7XWtRxziqugRMbHZ7uk?cluster=devnet) · [Source at Dec 7](https://github.com/dun999/sereinfinance/tree/e351853c52728515fb0d15b4a0d53e18a81335b8) |
+| Dec 8, 11:55 | **Risk controls and release.** We reserved margin for fees and potential losses on resting orders, corrected how the exchange allocates clearing losses, and added simulations that check vault balances across sequences of trades. We deployed the updated program at slot 530709280. | [Code changes](https://github.com/dun999/sereinfinance/commit/3831bd4cc44d8a54002f070503454a6e0336057d) · [Devnet upgrade](https://explorer.solana.com/tx/3u15uk5bNsL5SHZBBBatdSFDybhmJCNUVh6hEG84z5tcxUWHb1To1cbGJ5au3jTt84jPbLDzmE4WWe1KB58Ffavz?cluster=devnet) · [Build hash](protocol/deployments/devnet.json) |
+
 ## About this document
 
 This document is for three groups of readers:
