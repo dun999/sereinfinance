@@ -1,0 +1,1670 @@
+{
+  "cash_rate": [
+    {
+      "inputs": {
+        "apy": "0"
+      },
+      "output": "0"
+    },
+    {
+      "inputs": {
+        "apy": "1"
+      },
+      "output": "999998"
+    },
+    {
+      "inputs": {
+        "apy": "28600"
+      },
+      "output": "28198654356"
+    },
+    {
+      "inputs": {
+        "apy": "1000000"
+      },
+      "output": "693147180550"
+    }
+  ],
+  "ceil_mul_div": [
+    {
+      "inputs": {
+        "a": "0",
+        "b": "7",
+        "d": "3"
+      },
+      "output": "0"
+    },
+    {
+      "inputs": {
+        "a": "6",
+        "b": "5",
+        "d": "3"
+      },
+      "output": "10"
+    },
+    {
+      "inputs": {
+        "a": "7",
+        "b": "5",
+        "d": "3"
+      },
+      "output": "12"
+    },
+    {
+      "inputs": {
+        "a": "18446744073709551615",
+        "b": "9",
+        "d": "1000000"
+      },
+      "output": "166020696663386"
+    }
+  ],
+  "hourly_funding_ppb": [
+    {
+      "inputs": {
+        "avg_premium_ppb": "-40500008",
+        "cap_ppb_hour": "5000000",
+        "clamp_ppb": "500000",
+        "interest_ppb_8h": "100000"
+      },
+      "output": "-5000000"
+    },
+    {
+      "inputs": {
+        "avg_premium_ppb": "-40500000",
+        "cap_ppb_hour": "5000000",
+        "clamp_ppb": "500000",
+        "interest_ppb_8h": "100000"
+      },
+      "output": "-5000000"
+    },
+    {
+      "inputs": {
+        "avg_premium_ppb": "-9123457",
+        "cap_ppb_hour": "5000000",
+        "clamp_ppb": "500000",
+        "interest_ppb_8h": "100000"
+      },
+      "output": "-1077932"
+    },
+    {
+      "inputs": {
+        "avg_premium_ppb": "0",
+        "cap_ppb_hour": "5000000",
+        "clamp_ppb": "500000",
+        "interest_ppb_8h": "100000"
+      },
+      "output": "12500"
+    },
+    {
+      "inputs": {
+        "avg_premium_ppb": "10000000",
+        "cap_ppb_hour": "5000000",
+        "clamp_ppb": "500000",
+        "interest_ppb_8h": "100000"
+      },
+      "output": "1187500"
+    },
+    {
+      "inputs": {
+        "avg_premium_ppb": "40500000",
+        "cap_ppb_hour": "5000000",
+        "clamp_ppb": "500000",
+        "interest_ppb_8h": "100000"
+      },
+      "output": "5000000"
+    },
+    {
+      "inputs": {
+        "avg_premium_ppb": "40500008",
+        "cap_ppb_hour": "5000000",
+        "clamp_ppb": "500000",
+        "interest_ppb_8h": "100000"
+      },
+      "output": "5000000"
+    }
+  ],
+  "months_to_repay": [
+    {
+      "inputs": {
+        "apy": "0",
+        "debt": "0",
+        "principal": "0"
+      },
+      "output": "0"
+    },
+    {
+      "inputs": {
+        "apy": "0",
+        "debt": "831316501",
+        "principal": "0"
+      },
+      "output": null
+    },
+    {
+      "inputs": {
+        "apy": "0",
+        "debt": "0",
+        "principal": "20000000001"
+      },
+      "output": "0"
+    },
+    {
+      "inputs": {
+        "apy": "0",
+        "debt": "831316501",
+        "principal": "20000000001"
+      },
+      "output": null
+    },
+    {
+      "inputs": {
+        "apy": "1",
+        "debt": "0",
+        "principal": "0"
+      },
+      "output": "0"
+    },
+    {
+      "inputs": {
+        "apy": "1",
+        "debt": "831316501",
+        "principal": "0"
+      },
+      "output": null
+    },
+    {
+      "inputs": {
+        "apy": "1",
+        "debt": "0",
+        "principal": "20000000001"
+      },
+      "output": "0"
+    },
+    {
+      "inputs": {
+        "apy": "1",
+        "debt": "831316501",
+        "principal": "20000000001"
+      },
+      "output": "498790898156856818"
+    },
+    {
+      "inputs": {
+        "apy": "28600",
+        "debt": "0",
+        "principal": "0"
+      },
+      "output": "0"
+    },
+    {
+      "inputs": {
+        "apy": "28600",
+        "debt": "831316501",
+        "principal": "0"
+      },
+      "output": null
+    },
+    {
+      "inputs": {
+        "apy": "28600",
+        "debt": "0",
+        "principal": "20000000001"
+      },
+      "output": "0"
+    },
+    {
+      "inputs": {
+        "apy": "28600",
+        "debt": "831316501",
+        "principal": "20000000001"
+      },
+      "output": "17688429180980"
+    },
+    {
+      "inputs": {
+        "apy": "1000000",
+        "debt": "0",
+        "principal": "0"
+      },
+      "output": "0"
+    },
+    {
+      "inputs": {
+        "apy": "1000000",
+        "debt": "831316501",
+        "principal": "0"
+      },
+      "output": null
+    },
+    {
+      "inputs": {
+        "apy": "1000000",
+        "debt": "0",
+        "principal": "20000000001"
+      },
+      "output": "0"
+    },
+    {
+      "inputs": {
+        "apy": "1000000",
+        "debt": "831316501",
+        "principal": "20000000001"
+      },
+      "output": "719601716015"
+    }
+  ],
+  "notional": [
+    {
+      "inputs": {
+        "base": "0",
+        "price": "100000000"
+      },
+      "output": "0"
+    },
+    {
+      "inputs": {
+        "base": "999999",
+        "price": "1"
+      },
+      "output": "0"
+    },
+    {
+      "inputs": {
+        "base": "1234567",
+        "price": "98765432"
+      },
+      "output": "121932543"
+    },
+    {
+      "inputs": {
+        "base": "18446744073709551615",
+        "price": "18446744073709551615"
+      },
+      "output": "340282366920938463426481119284349"
+    }
+  ],
+  "portfolio": [
+    {
+      "inputs": {
+        "collateral": "120000001",
+        "maker_fee_ppm": "150",
+        "orders": [],
+        "positions": [
+          {
+            "base": "0",
+            "entry_quote": "0",
+            "funding_snapshot": "1234567890121",
+            "leverage": "0",
+            "open_asks": "0",
+            "open_bids": "0"
+          },
+          {
+            "base": "0",
+            "entry_quote": "0",
+            "funding_snapshot": "-987654321015",
+            "leverage": "99",
+            "open_asks": "0",
+            "open_bids": "0"
+          },
+          {
+            "base": "0",
+            "entry_quote": "0",
+            "funding_snapshot": "0",
+            "leverage": "3",
+            "open_asks": "0",
+            "open_bids": "0"
+          }
+        ],
+        "risk": {
+          "cum": [
+            "2345678912345",
+            "-1234567890123",
+            "0"
+          ],
+          "mark": [
+            "101234567",
+            "71345679",
+            "25000001"
+          ],
+          "max_lev": [
+            "10",
+            "20",
+            "8"
+          ],
+          "mmr": [
+            "50000",
+            "25000",
+            "60000"
+          ]
+        }
+      },
+      "output": {
+        "equity": "120000001",
+        "initial_margin": "0",
+        "maintenance_margin": "0",
+        "per_market": [
+          {
+            "leverage": "10",
+            "pending_funding": "0",
+            "upnl": "0"
+          },
+          {
+            "leverage": "20",
+            "pending_funding": "0",
+            "upnl": "0"
+          },
+          {
+            "leverage": "3",
+            "pending_funding": "0",
+            "upnl": "0"
+          }
+        ],
+        "resting_cost": "0",
+        "transfer_margin": "0"
+      }
+    },
+    {
+      "inputs": {
+        "collateral": "120000001",
+        "maker_fee_ppm": "150",
+        "orders": [
+          {
+            "base": "100001",
+            "market": "0",
+            "price": "102334568",
+            "side": "buy"
+          },
+          {
+            "base": "6000003",
+            "market": "0",
+            "price": "101234567",
+            "side": "sell"
+          },
+          {
+            "base": "2000003",
+            "market": "1",
+            "price": "71345679",
+            "side": "buy"
+          },
+          {
+            "base": "200007",
+            "market": "1",
+            "price": "70945680",
+            "side": "sell"
+          },
+          {
+            "base": "1000000",
+            "market": "2",
+            "price": "24999998",
+            "side": "sell"
+          }
+        ],
+        "positions": [
+          {
+            "base": "0",
+            "entry_quote": "0",
+            "funding_snapshot": "1234567890121",
+            "leverage": "0",
+            "open_asks": "6000003",
+            "open_bids": "100001"
+          },
+          {
+            "base": "0",
+            "entry_quote": "0",
+            "funding_snapshot": "-987654321015",
+            "leverage": "99",
+            "open_asks": "200007",
+            "open_bids": "2000003"
+          },
+          {
+            "base": "0",
+            "entry_quote": "0",
+            "funding_snapshot": "0",
+            "leverage": "3",
+            "open_asks": "1000000",
+            "open_bids": "0"
+          }
+        ],
+        "risk": {
+          "cum": [
+            "2345678912345",
+            "-1234567890123",
+            "0"
+          ],
+          "mark": [
+            "101234567",
+            "71345679",
+            "25000001"
+          ],
+          "max_lev": [
+            "10",
+            "20",
+            "8"
+          ],
+          "mmr": [
+            "50000",
+            "25000",
+            "60000"
+          ]
+        }
+      },
+      "output": {
+        "equity": "120000001",
+        "initial_margin": "76518620",
+        "maintenance_margin": "0",
+        "per_market": [
+          {
+            "leverage": "10",
+            "pending_funding": "0",
+            "upnl": "0"
+          },
+          {
+            "leverage": "20",
+            "pending_funding": "0",
+            "upnl": "0"
+          },
+          {
+            "leverage": "3",
+            "pending_funding": "0",
+            "upnl": "0"
+          }
+        ],
+        "resting_cost": "309939",
+        "transfer_margin": "76518620"
+      }
+    },
+    {
+      "inputs": {
+        "collateral": "120000001",
+        "maker_fee_ppm": "150",
+        "orders": [],
+        "positions": [
+          {
+            "base": "3123456",
+            "entry_quote": "312345600",
+            "funding_snapshot": "1234567890121",
+            "leverage": "0",
+            "open_asks": "0",
+            "open_bids": "0"
+          },
+          {
+            "base": "-2123457",
+            "entry_quote": "-152888904",
+            "funding_snapshot": "-987654321015",
+            "leverage": "99",
+            "open_asks": "0",
+            "open_bids": "0"
+          },
+          {
+            "base": "0",
+            "entry_quote": "0",
+            "funding_snapshot": "0",
+            "leverage": "3",
+            "open_asks": "0",
+            "open_bids": "0"
+          }
+        ],
+        "risk": {
+          "cum": [
+            "2345678912345",
+            "-1234567890123",
+            "0"
+          ],
+          "mark": [
+            "101234567",
+            "71345679",
+            "25000001"
+          ],
+          "max_lev": [
+            "10",
+            "20",
+            "8"
+          ],
+          "mmr": [
+            "50000",
+            "25000",
+            "60000"
+          ]
+        }
+      },
+      "output": {
+        "equity": "125241542",
+        "initial_margin": "39195145",
+        "maintenance_margin": "19597572",
+        "per_market": [
+          {
+            "leverage": "10",
+            "pending_funding": "3471",
+            "upnl": "3856115"
+          },
+          {
+            "leverage": "20",
+            "pending_funding": "525",
+            "upnl": "1389422"
+          },
+          {
+            "leverage": "3",
+            "pending_funding": "0",
+            "upnl": "0"
+          }
+        ],
+        "resting_cost": "0",
+        "transfer_margin": "46770119"
+      }
+    },
+    {
+      "inputs": {
+        "collateral": "120000001",
+        "maker_fee_ppm": "150",
+        "orders": [
+          {
+            "base": "100001",
+            "market": "0",
+            "price": "102334568",
+            "side": "buy"
+          },
+          {
+            "base": "6000003",
+            "market": "0",
+            "price": "101234567",
+            "side": "sell"
+          },
+          {
+            "base": "2000003",
+            "market": "1",
+            "price": "71345679",
+            "side": "buy"
+          },
+          {
+            "base": "200007",
+            "market": "1",
+            "price": "70945680",
+            "side": "sell"
+          },
+          {
+            "base": "1000000",
+            "market": "2",
+            "price": "24999998",
+            "side": "sell"
+          }
+        ],
+        "positions": [
+          {
+            "base": "3123456",
+            "entry_quote": "312345600",
+            "funding_snapshot": "1234567890121",
+            "leverage": "0",
+            "open_asks": "6000003",
+            "open_bids": "100001"
+          },
+          {
+            "base": "-2123457",
+            "entry_quote": "-152888904",
+            "funding_snapshot": "-987654321015",
+            "leverage": "99",
+            "open_asks": "200007",
+            "open_bids": "2000003"
+          },
+          {
+            "base": "0",
+            "entry_quote": "0",
+            "funding_snapshot": "0",
+            "leverage": "3",
+            "open_asks": "1000000",
+            "open_bids": "0"
+          }
+        ],
+        "risk": {
+          "cum": [
+            "2345678912345",
+            "-1234567890123",
+            "0"
+          ],
+          "mark": [
+            "101234567",
+            "71345679",
+            "25000001"
+          ],
+          "max_lev": [
+            "10",
+            "20",
+            "8"
+          ],
+          "mmr": [
+            "50000",
+            "25000",
+            "60000"
+          ]
+        }
+      },
+      "output": {
+        "equity": "125241542",
+        "initial_margin": "49564254",
+        "maintenance_margin": "19597572",
+        "per_market": [
+          {
+            "leverage": "10",
+            "pending_funding": "3471",
+            "upnl": "3856115"
+          },
+          {
+            "leverage": "20",
+            "pending_funding": "525",
+            "upnl": "1389422"
+          },
+          {
+            "leverage": "3",
+            "pending_funding": "0",
+            "upnl": "0"
+          }
+        ],
+        "resting_cost": "309939",
+        "transfer_margin": "49564254"
+      }
+    },
+    {
+      "inputs": {
+        "collateral": "120000001",
+        "maker_fee_ppm": "150",
+        "orders": [],
+        "positions": [
+          {
+            "base": "-4234567",
+            "entry_quote": "-423456700",
+            "funding_snapshot": "1234567890121",
+            "leverage": "0",
+            "open_asks": "0",
+            "open_bids": "0"
+          },
+          {
+            "base": "0",
+            "entry_quote": "0",
+            "funding_snapshot": "-987654321015",
+            "leverage": "99",
+            "open_asks": "0",
+            "open_bids": "0"
+          },
+          {
+            "base": "1000003",
+            "entry_quote": "24000072",
+            "funding_snapshot": "0",
+            "leverage": "3",
+            "open_asks": "0",
+            "open_bids": "0"
+          }
+        ],
+        "risk": {
+          "cum": [
+            "2345678912345",
+            "-1234567890123",
+            "0"
+          ],
+          "mark": [
+            "101234567",
+            "71345679",
+            "25000001"
+          ],
+          "max_lev": [
+            "10",
+            "20",
+            "8"
+          ],
+          "mmr": [
+            "50000",
+            "25000",
+            "60000"
+          ]
+        }
+      },
+      "output": {
+        "equity": "115776853",
+        "initial_margin": "51201813",
+        "maintenance_margin": "22934231",
+        "per_market": [
+          {
+            "leverage": "10",
+            "pending_funding": "-4705",
+            "upnl": "-5227857"
+          },
+          {
+            "leverage": "20",
+            "pending_funding": "0",
+            "upnl": "0"
+          },
+          {
+            "leverage": "3",
+            "pending_funding": "0",
+            "upnl": "1000004"
+          }
+        ],
+        "resting_cost": "0",
+        "transfer_margin": "51201813"
+      }
+    },
+    {
+      "inputs": {
+        "collateral": "120000001",
+        "maker_fee_ppm": "150",
+        "orders": [
+          {
+            "base": "100001",
+            "market": "0",
+            "price": "102334568",
+            "side": "buy"
+          },
+          {
+            "base": "6000003",
+            "market": "0",
+            "price": "101234567",
+            "side": "sell"
+          },
+          {
+            "base": "2000003",
+            "market": "1",
+            "price": "71345679",
+            "side": "buy"
+          },
+          {
+            "base": "200007",
+            "market": "1",
+            "price": "70945680",
+            "side": "sell"
+          },
+          {
+            "base": "1000000",
+            "market": "2",
+            "price": "24999998",
+            "side": "sell"
+          }
+        ],
+        "positions": [
+          {
+            "base": "-4234567",
+            "entry_quote": "-423456700",
+            "funding_snapshot": "1234567890121",
+            "leverage": "0",
+            "open_asks": "6000003",
+            "open_bids": "100001"
+          },
+          {
+            "base": "0",
+            "entry_quote": "0",
+            "funding_snapshot": "-987654321015",
+            "leverage": "99",
+            "open_asks": "200007",
+            "open_bids": "2000003"
+          },
+          {
+            "base": "1000003",
+            "entry_quote": "24000072",
+            "funding_snapshot": "0",
+            "leverage": "3",
+            "open_asks": "1000000",
+            "open_bids": "0"
+          }
+        ],
+        "risk": {
+          "cum": [
+            "2345678912345",
+            "-1234567890123",
+            "0"
+          ],
+          "mark": [
+            "101234567",
+            "71345679",
+            "25000001"
+          ],
+          "max_lev": [
+            "10",
+            "20",
+            "8"
+          ],
+          "mmr": [
+            "50000",
+            "25000",
+            "60000"
+          ]
+        }
+      },
+      "output": {
+        "equity": "115776853",
+        "initial_margin": "119387101",
+        "maintenance_margin": "22934231",
+        "per_market": [
+          {
+            "leverage": "10",
+            "pending_funding": "-4705",
+            "upnl": "-5227857"
+          },
+          {
+            "leverage": "20",
+            "pending_funding": "0",
+            "upnl": "0"
+          },
+          {
+            "leverage": "3",
+            "pending_funding": "0",
+            "upnl": "1000004"
+          }
+        ],
+        "resting_cost": "309939",
+        "transfer_margin": "119387101"
+      }
+    }
+  ],
+  "portion": [
+    {
+      "inputs": {
+        "n": "0",
+        "ppm": "1000000"
+      },
+      "output": "0"
+    },
+    {
+      "inputs": {
+        "n": "1",
+        "ppm": "999999"
+      },
+      "output": "0"
+    },
+    {
+      "inputs": {
+        "n": "1234567",
+        "ppm": "150"
+      },
+      "output": "185"
+    },
+    {
+      "inputs": {
+        "n": "18446744073709551615",
+        "ppm": "1000000"
+      },
+      "output": "18446744073709551615"
+    }
+  ],
+  "quote": [
+    {
+      "inputs": {
+        "apy": "0",
+        "haircut": "800000",
+        "hurdle": "0",
+        "months": "1",
+        "premium": "50000",
+        "principal": "0"
+      },
+      "output": {
+        "budget": "0",
+        "credit": "0"
+      }
+    },
+    {
+      "inputs": {
+        "apy": "0",
+        "haircut": "800000",
+        "hurdle": "80000",
+        "months": "1",
+        "premium": "50000",
+        "principal": "0"
+      },
+      "output": {
+        "budget": "0",
+        "credit": "0"
+      }
+    },
+    {
+      "inputs": {
+        "apy": "0",
+        "haircut": "800000",
+        "hurdle": "0",
+        "months": "12",
+        "premium": "50000",
+        "principal": "0"
+      },
+      "output": {
+        "budget": "0",
+        "credit": "0"
+      }
+    },
+    {
+      "inputs": {
+        "apy": "0",
+        "haircut": "800000",
+        "hurdle": "80000",
+        "months": "12",
+        "premium": "50000",
+        "principal": "0"
+      },
+      "output": {
+        "budget": "0",
+        "credit": "0"
+      }
+    },
+    {
+      "inputs": {
+        "apy": "0",
+        "haircut": "800000",
+        "hurdle": "0",
+        "months": "36",
+        "premium": "50000",
+        "principal": "0"
+      },
+      "output": {
+        "budget": "0",
+        "credit": "0"
+      }
+    },
+    {
+      "inputs": {
+        "apy": "0",
+        "haircut": "800000",
+        "hurdle": "80000",
+        "months": "36",
+        "premium": "50000",
+        "principal": "0"
+      },
+      "output": {
+        "budget": "0",
+        "credit": "0"
+      }
+    },
+    {
+      "inputs": {
+        "apy": "0",
+        "haircut": "800000",
+        "hurdle": "0",
+        "months": "1",
+        "premium": "50000",
+        "principal": "20000000001"
+      },
+      "output": {
+        "budget": "0",
+        "credit": "0"
+      }
+    },
+    {
+      "inputs": {
+        "apy": "0",
+        "haircut": "800000",
+        "hurdle": "80000",
+        "months": "1",
+        "premium": "50000",
+        "principal": "20000000001"
+      },
+      "output": {
+        "budget": "0",
+        "credit": "0"
+      }
+    },
+    {
+      "inputs": {
+        "apy": "0",
+        "haircut": "800000",
+        "hurdle": "0",
+        "months": "12",
+        "premium": "50000",
+        "principal": "20000000001"
+      },
+      "output": {
+        "budget": "0",
+        "credit": "0"
+      }
+    },
+    {
+      "inputs": {
+        "apy": "0",
+        "haircut": "800000",
+        "hurdle": "80000",
+        "months": "12",
+        "premium": "50000",
+        "principal": "20000000001"
+      },
+      "output": {
+        "budget": "0",
+        "credit": "0"
+      }
+    },
+    {
+      "inputs": {
+        "apy": "0",
+        "haircut": "800000",
+        "hurdle": "0",
+        "months": "36",
+        "premium": "50000",
+        "principal": "20000000001"
+      },
+      "output": {
+        "budget": "0",
+        "credit": "0"
+      }
+    },
+    {
+      "inputs": {
+        "apy": "0",
+        "haircut": "800000",
+        "hurdle": "80000",
+        "months": "36",
+        "premium": "50000",
+        "principal": "20000000001"
+      },
+      "output": {
+        "budget": "0",
+        "credit": "0"
+      }
+    },
+    {
+      "inputs": {
+        "apy": "1",
+        "haircut": "800000",
+        "hurdle": "0",
+        "months": "1",
+        "premium": "50000",
+        "principal": "0"
+      },
+      "output": {
+        "budget": "0",
+        "credit": "0"
+      }
+    },
+    {
+      "inputs": {
+        "apy": "1",
+        "haircut": "800000",
+        "hurdle": "80000",
+        "months": "1",
+        "premium": "50000",
+        "principal": "0"
+      },
+      "output": {
+        "budget": "0",
+        "credit": "0"
+      }
+    },
+    {
+      "inputs": {
+        "apy": "1",
+        "haircut": "800000",
+        "hurdle": "0",
+        "months": "12",
+        "premium": "50000",
+        "principal": "0"
+      },
+      "output": {
+        "budget": "0",
+        "credit": "0"
+      }
+    },
+    {
+      "inputs": {
+        "apy": "1",
+        "haircut": "800000",
+        "hurdle": "80000",
+        "months": "12",
+        "premium": "50000",
+        "principal": "0"
+      },
+      "output": {
+        "budget": "0",
+        "credit": "0"
+      }
+    },
+    {
+      "inputs": {
+        "apy": "1",
+        "haircut": "800000",
+        "hurdle": "0",
+        "months": "36",
+        "premium": "50000",
+        "principal": "0"
+      },
+      "output": {
+        "budget": "0",
+        "credit": "0"
+      }
+    },
+    {
+      "inputs": {
+        "apy": "1",
+        "haircut": "800000",
+        "hurdle": "80000",
+        "months": "36",
+        "premium": "50000",
+        "principal": "0"
+      },
+      "output": {
+        "budget": "0",
+        "credit": "0"
+      }
+    },
+    {
+      "inputs": {
+        "apy": "1",
+        "haircut": "800000",
+        "hurdle": "0",
+        "months": "1",
+        "premium": "50000",
+        "principal": "20000000001"
+      },
+      "output": {
+        "budget": "1332",
+        "credit": "1268"
+      }
+    },
+    {
+      "inputs": {
+        "apy": "1",
+        "haircut": "800000",
+        "hurdle": "80000",
+        "months": "1",
+        "premium": "50000",
+        "principal": "20000000001"
+      },
+      "output": {
+        "budget": "1324",
+        "credit": "1260"
+      }
+    },
+    {
+      "inputs": {
+        "apy": "1",
+        "haircut": "800000",
+        "hurdle": "0",
+        "months": "12",
+        "premium": "50000",
+        "principal": "20000000001"
+      },
+      "output": {
+        "budget": "15999",
+        "credit": "15237"
+      }
+    },
+    {
+      "inputs": {
+        "apy": "1",
+        "haircut": "800000",
+        "hurdle": "80000",
+        "months": "12",
+        "premium": "50000",
+        "principal": "20000000001"
+      },
+      "output": {
+        "budget": "15327",
+        "credit": "14597"
+      }
+    },
+    {
+      "inputs": {
+        "apy": "1",
+        "haircut": "800000",
+        "hurdle": "0",
+        "months": "36",
+        "premium": "50000",
+        "principal": "20000000001"
+      },
+      "output": {
+        "budget": "47999",
+        "credit": "45713"
+      }
+    },
+    {
+      "inputs": {
+        "apy": "1",
+        "haircut": "800000",
+        "hurdle": "80000",
+        "months": "36",
+        "premium": "50000",
+        "principal": "20000000001"
+      },
+      "output": {
+        "budget": "42548",
+        "credit": "40521"
+      }
+    },
+    {
+      "inputs": {
+        "apy": "28600",
+        "haircut": "800000",
+        "hurdle": "0",
+        "months": "1",
+        "premium": "50000",
+        "principal": "0"
+      },
+      "output": {
+        "budget": "0",
+        "credit": "0"
+      }
+    },
+    {
+      "inputs": {
+        "apy": "28600",
+        "haircut": "800000",
+        "hurdle": "80000",
+        "months": "1",
+        "premium": "50000",
+        "principal": "0"
+      },
+      "output": {
+        "budget": "0",
+        "credit": "0"
+      }
+    },
+    {
+      "inputs": {
+        "apy": "28600",
+        "haircut": "800000",
+        "hurdle": "0",
+        "months": "12",
+        "premium": "50000",
+        "principal": "0"
+      },
+      "output": {
+        "budget": "0",
+        "credit": "0"
+      }
+    },
+    {
+      "inputs": {
+        "apy": "28600",
+        "haircut": "800000",
+        "hurdle": "80000",
+        "months": "12",
+        "premium": "50000",
+        "principal": "0"
+      },
+      "output": {
+        "budget": "0",
+        "credit": "0"
+      }
+    },
+    {
+      "inputs": {
+        "apy": "28600",
+        "haircut": "800000",
+        "hurdle": "0",
+        "months": "36",
+        "premium": "50000",
+        "principal": "0"
+      },
+      "output": {
+        "budget": "0",
+        "credit": "0"
+      }
+    },
+    {
+      "inputs": {
+        "apy": "28600",
+        "haircut": "800000",
+        "hurdle": "80000",
+        "months": "36",
+        "premium": "50000",
+        "principal": "0"
+      },
+      "output": {
+        "budget": "0",
+        "credit": "0"
+      }
+    },
+    {
+      "inputs": {
+        "apy": "28600",
+        "haircut": "800000",
+        "hurdle": "0",
+        "months": "1",
+        "premium": "50000",
+        "principal": "20000000001"
+      },
+      "output": {
+        "budget": "37598205",
+        "credit": "35807814"
+      }
+    },
+    {
+      "inputs": {
+        "apy": "28600",
+        "haircut": "800000",
+        "hurdle": "80000",
+        "months": "1",
+        "premium": "50000",
+        "principal": "20000000001"
+      },
+      "output": {
+        "budget": "37349210",
+        "credit": "35570676"
+      }
+    },
+    {
+      "inputs": {
+        "apy": "28600",
+        "haircut": "800000",
+        "hurdle": "0",
+        "months": "12",
+        "premium": "50000",
+        "principal": "20000000001"
+      },
+      "output": {
+        "budget": "451178469",
+        "credit": "429693780"
+      }
+    },
+    {
+      "inputs": {
+        "apy": "28600",
+        "haircut": "800000",
+        "hurdle": "80000",
+        "months": "12",
+        "premium": "50000",
+        "principal": "20000000001"
+      },
+      "output": {
+        "budget": "432220769",
+        "credit": "411638827"
+      }
+    },
+    {
+      "inputs": {
+        "apy": "28600",
+        "haircut": "800000",
+        "hurdle": "0",
+        "months": "36",
+        "premium": "50000",
+        "principal": "20000000001"
+      },
+      "output": {
+        "budget": "1353535408",
+        "credit": "1289081340"
+      }
+    },
+    {
+      "inputs": {
+        "apy": "28600",
+        "haircut": "800000",
+        "hurdle": "80000",
+        "months": "36",
+        "premium": "50000",
+        "principal": "20000000001"
+      },
+      "output": {
+        "budget": "1199826631",
+        "credit": "1142692029"
+      }
+    },
+    {
+      "inputs": {
+        "apy": "1000000",
+        "haircut": "800000",
+        "hurdle": "0",
+        "months": "1",
+        "premium": "50000",
+        "principal": "0"
+      },
+      "output": {
+        "budget": "0",
+        "credit": "0"
+      }
+    },
+    {
+      "inputs": {
+        "apy": "1000000",
+        "haircut": "800000",
+        "hurdle": "80000",
+        "months": "1",
+        "premium": "50000",
+        "principal": "0"
+      },
+      "output": {
+        "budget": "0",
+        "credit": "0"
+      }
+    },
+    {
+      "inputs": {
+        "apy": "1000000",
+        "haircut": "800000",
+        "hurdle": "0",
+        "months": "12",
+        "premium": "50000",
+        "principal": "0"
+      },
+      "output": {
+        "budget": "0",
+        "credit": "0"
+      }
+    },
+    {
+      "inputs": {
+        "apy": "1000000",
+        "haircut": "800000",
+        "hurdle": "80000",
+        "months": "12",
+        "premium": "50000",
+        "principal": "0"
+      },
+      "output": {
+        "budget": "0",
+        "credit": "0"
+      }
+    },
+    {
+      "inputs": {
+        "apy": "1000000",
+        "haircut": "800000",
+        "hurdle": "0",
+        "months": "36",
+        "premium": "50000",
+        "principal": "0"
+      },
+      "output": {
+        "budget": "0",
+        "credit": "0"
+      }
+    },
+    {
+      "inputs": {
+        "apy": "1000000",
+        "haircut": "800000",
+        "hurdle": "80000",
+        "months": "36",
+        "premium": "50000",
+        "principal": "0"
+      },
+      "output": {
+        "budget": "0",
+        "credit": "0"
+      }
+    },
+    {
+      "inputs": {
+        "apy": "1000000",
+        "haircut": "800000",
+        "hurdle": "0",
+        "months": "1",
+        "premium": "50000",
+        "principal": "20000000001"
+      },
+      "output": {
+        "budget": "924196240",
+        "credit": "880186895"
+      }
+    },
+    {
+      "inputs": {
+        "apy": "1000000",
+        "haircut": "800000",
+        "hurdle": "80000",
+        "months": "1",
+        "premium": "50000",
+        "principal": "20000000001"
+      },
+      "output": {
+        "budget": "918075735",
+        "credit": "874357842"
+      }
+    },
+    {
+      "inputs": {
+        "apy": "1000000",
+        "haircut": "800000",
+        "hurdle": "0",
+        "months": "12",
+        "premium": "50000",
+        "principal": "20000000001"
+      },
+      "output": {
+        "budget": "11090354888",
+        "credit": "10562242750"
+      }
+    },
+    {
+      "inputs": {
+        "apy": "1000000",
+        "haircut": "800000",
+        "hurdle": "80000",
+        "months": "12",
+        "premium": "50000",
+        "principal": "20000000001"
+      },
+      "output": {
+        "budget": "10624358324",
+        "credit": "10118436499"
+      }
+    },
+    {
+      "inputs": {
+        "apy": "1000000",
+        "haircut": "800000",
+        "hurdle": "0",
+        "months": "36",
+        "premium": "50000",
+        "principal": "20000000001"
+      },
+      "output": {
+        "budget": "33271064668",
+        "credit": "31686728255"
+      }
+    },
+    {
+      "inputs": {
+        "apy": "1000000",
+        "haircut": "800000",
+        "hurdle": "80000",
+        "months": "36",
+        "premium": "50000",
+        "principal": "20000000001"
+      },
+      "output": {
+        "budget": "29492770688",
+        "credit": "28088353036"
+      }
+    }
+  ],
+  "trigger_fires": [
+    {
+      "inputs": {
+        "kind": "tp",
+        "mark": "99999999",
+        "side": "buy",
+        "trigger_price": "100000000"
+      },
+      "output": true
+    },
+    {
+      "inputs": {
+        "kind": "tp",
+        "mark": "100000000",
+        "side": "buy",
+        "trigger_price": "100000000"
+      },
+      "output": true
+    },
+    {
+      "inputs": {
+        "kind": "tp",
+        "mark": "100000001",
+        "side": "buy",
+        "trigger_price": "100000000"
+      },
+      "output": false
+    },
+    {
+      "inputs": {
+        "kind": "sl",
+        "mark": "99999999",
+        "side": "buy",
+        "trigger_price": "100000000"
+      },
+      "output": false
+    },
+    {
+      "inputs": {
+        "kind": "sl",
+        "mark": "100000000",
+        "side": "buy",
+        "trigger_price": "100000000"
+      },
+      "output": true
+    },
+    {
+      "inputs": {
+        "kind": "sl",
+        "mark": "100000001",
+        "side": "buy",
+        "trigger_price": "100000000"
+      },
+      "output": true
+    },
+    {
+      "inputs": {
+        "kind": "tp",
+        "mark": "99999999",
+        "side": "sell",
+        "trigger_price": "100000000"
+      },
+      "output": false
+    },
+    {
+      "inputs": {
+        "kind": "tp",
+        "mark": "100000000",
+        "side": "sell",
+        "trigger_price": "100000000"
+      },
+      "output": true
+    },
+    {
+      "inputs": {
+        "kind": "tp",
+        "mark": "100000001",
+        "side": "sell",
+        "trigger_price": "100000000"
+      },
+      "output": true
+    },
+    {
+      "inputs": {
+        "kind": "sl",
+        "mark": "99999999",
+        "side": "sell",
+        "trigger_price": "100000000"
+      },
+      "output": true
+    },
+    {
+      "inputs": {
+        "kind": "sl",
+        "mark": "100000000",
+        "side": "sell",
+        "trigger_price": "100000000"
+      },
+      "output": true
+    },
+    {
+      "inputs": {
+        "kind": "sl",
+        "mark": "100000001",
+        "side": "sell",
+        "trigger_price": "100000000"
+      },
+      "output": false
+    }
+  ]
+}

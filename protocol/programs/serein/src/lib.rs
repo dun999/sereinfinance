@@ -8,6 +8,8 @@ pub mod oracle;
 mod payments;
 #[cfg(feature = "phoenix")]
 pub mod phoenix;
+#[cfg(kani)]
+mod proofs;
 #[cfg(feature = "phoenix")]
 pub use phoenix::*;
 pub mod state;
@@ -24,17 +26,17 @@ declare_id!("8z3oPgzDjcKxn861FDW9pbb7a8PeHKHhjnJxixEDDdkc");
 #[derive(AnchorSerialize, AnchorDeserialize, Clone)]
 pub struct OrderArgs {
     pub market: u8,
-    pub side: u8,
+    pub side: Side,
     /// Limit price (USD e6). Market orders pass a slippage-bounded IOC price.
     pub price: u64,
     pub base: u64,
-    pub tif: u8,
+    pub tif: Tif,
     pub reduce_only: bool,
     pub client_id: u64,
 }
 #[derive(AnchorSerialize, AnchorDeserialize, Clone)]
 pub struct Quote {
-    pub side: u8,
+    pub side: Side,
     pub price: u64,
     pub base: u64,
 }
@@ -75,14 +77,18 @@ fn now() -> Result<i64> {
 }
 fn checked_tick(m: &Market, price: u64, base: u64) -> Result<()> {
     require!(
-        price > 0 && base > 0 && price % m.tick == 0 && base % m.lot == 0,
+        price > 0 && base > 0 && price.is_multiple_of(m.tick) && base.is_multiple_of(m.lot),
         E::Tick
     );
     Ok(())
 }
 fn round_tick(price: u128, tick: u64, up: bool) -> u64 {
     let t = u128::from(tick);
-    let r = if up { price.div_ceil(t) * t } else { price / t * t };
+    let r = if up {
+        price.div_ceil(t) * t
+    } else {
+        price / t * t
+    };
     r.max(t) as u64
 }
 /// LP net asset value: idle cash, margin advanced to traders at face value, and the liquidity account.
@@ -91,27 +97,40 @@ fn lp_nav(lp_cash: u64, pool: &Pool, liq: &PerpAccount, r: &Risk) -> Result<u128
     Ok(u128::from(lp_cash) + u128::from(pool.credit_principal_outstanding) + liq_equity)
 }
 /// Check the account still meets initial margin when its requirement grew.
-fn margin_check(a: &PerpAccount, r: &Risk, im_before: i128) -> Result<()> {
-    let im = initial_margin(a, r);
+fn margin_check(a: &PerpAccount, r: &Risk, im_before: i128, resting_cost: i128) -> Result<()> {
+    let im = initial_margin(a, r, resting_cost);
     if im > im_before {
         require!(equity(a, r) >= im, E::Margin);
     }
     Ok(())
 }
+/// Every fill has two sides. Including position transfers, total long and short base must match.
+fn balanced_oi(m: &Market) -> Result<()> {
+    require!(m.long_oi == m.short_oi, E::Invariant);
+    Ok(())
+}
+
 fn oi_check(m: &Market, long_before: u64) -> Result<()> {
     if m.long_oi > long_before {
-        require!(notional(m.long_oi, m.mark_price) <= u128::from(m.max_oi_notional), E::OpenInterest);
+        require!(
+            notional(m.long_oi, m.mark_price) <= u128::from(m.max_oi_notional),
+            E::OpenInterest
+        );
     }
     Ok(())
 }
 fn fires(t: &Trigger, mark: u64) -> bool {
-    // A SELL trigger closes a long: take profit above, stop below. Reversed for shorts.
-    let above = mark >= t.trigger_price;
-    let below = mark <= t.trigger_price;
-    match (t.side == SELL, t.kind == 0) {
-        (true, true) | (false, false) => above,
-        _ => below,
-    }
+    engine::trigger_fires(t.side, t.kind, t.trigger_price, mark)
+}
+
+/// Record the gross deficit, consume insurance, then debit any uninsured loss to LP collateral.
+fn allocate_loss(pool: &mut Pool, liquidity: &mut PerpAccount, deficit: u64) -> Result<()> {
+    let covered = deficit.min(pool.insurance_fund);
+    pool.insurance_fund -= covered;
+    pool.bad_debt_total = add(pool.bad_debt_total, deficit)?;
+    liquidity.collateral =
+        i64_of(i128::from(liquidity.collateral) - i128::from(deficit - covered))?;
+    Ok(())
 }
 
 #[inline(always)]
@@ -119,18 +138,26 @@ fn settle_flat(a: &mut Settle) -> Result<()> {
     require!(!a.perp.has_exposure(), E::Locked);
     let collateral = a.perp.collateral;
     if collateral < 0 {
-        // Unbacked loss on a flat account: the insurance fund absorbs what it can.
-        let deficit = collateral.unsigned_abs();
-        let covered = deficit.min(a.pool.insurance_fund);
-        a.pool.insurance_fund -= covered;
-        a.pool.bad_debt_total = add(a.pool.bad_debt_total, deficit)?;
+        allocate_loss(&mut a.pool, &mut a.liquidity, collateral.unsigned_abs())?;
     }
     let balance = collateral.max(0) as u64;
     let w = Waterfall::allocate(&a.user, balance, &a.config)?;
     let seeds = Some(a.config.authority_bump);
-    w.pay(&a.clearing_vault, &a.lp_vault, &a.treasury_vault, a.authority.to_account_info(), seeds)?;
+    w.pay(
+        &a.clearing_vault,
+        &a.lp_vault,
+        &a.treasury_vault,
+        a.authority.to_account_info(),
+        seeds,
+    )?;
     let paid = w.book(&mut a.user, &mut a.pool)?;
-    transfer(&a.clearing_vault, &a.usdc_ata, a.authority.to_account_info(), seeds, sub(balance, paid)?)?;
+    transfer(
+        &a.clearing_vault,
+        &a.usdc_ata,
+        a.authority.to_account_info(),
+        seeds,
+        sub(balance, paid)?,
+    )?;
     a.perp.collateral = 0;
     a.perp.triggers = [Trigger::default(); TRIGGERS];
     record("settle", a.user.owner, balance);
@@ -211,7 +238,12 @@ pub mod serein {
             E::Parameter
         );
         a.strategy.accrue(&a.config, sleeves!(a))?;
-        for (sl, (w, f)) in a.strategy.sleeves.iter_mut().zip(weights.into_iter().zip(floors)) {
+        for (sl, (w, f)) in a
+            .strategy
+            .sleeves
+            .iter_mut()
+            .zip(weights.into_iter().zip(floors))
+        {
             sl.weight_ppm = w;
             sl.floor_apy_ppm = f;
         }
@@ -279,6 +311,20 @@ pub mod serein {
         record("set_market", m.key(), max_leverage.into());
         Ok(())
     }
+    /// Points a market at another Pyth account for the same feed (for example from the
+    /// Pro-compatible receiver to Pyth's standard sponsored feed). The account must parse as a
+    /// fully verified update for the market's feed id.
+    pub fn set_market_oracle(ctx: Context<SetMarketOracle>, index: u8) -> Result<()> {
+        let a = ctx.accounts;
+        oracle::read_pyth(
+            &a.oracle.to_account_info(),
+            &a.market.feed_id,
+            a.config.ex.max_conf_ppm,
+        )?;
+        a.market.pyth = a.oracle.key();
+        record("set_market_oracle", a.market.key(), index.into());
+        Ok(())
+    }
     /// The LP-owned trading account (Hyperliquid's HLP model): market-makes through the keeper as
     /// delegate and absorbs backstop liquidations.
     pub fn init_liquidity(ctx: Context<InitLiquidity>) -> Result<()> {
@@ -303,7 +349,9 @@ pub mod serein {
         let books = [&a.book0, &a.book1, &a.book2];
         for (i, m) in markets!(a).into_iter().enumerate() {
             // A stale or unverified update leaves the last price; trading checks its age.
-            if let Ok(px) = oracle::read_pyth(&pyth[i].to_account_info(), &m.feed_id, c.ex.max_conf_ppm) {
+            if let Ok(px) =
+                oracle::read_pyth(&pyth[i].to_account_info(), &m.feed_id, c.ex.max_conf_ppm)
+            {
                 let ts = px.publish_time.min(t);
                 if ts >= m.oracle_ts {
                     m.oracle_price = px.price_e6;
@@ -331,7 +379,13 @@ pub mod serein {
     pub fn faucet(ctx: Context<Faucet>, amount: u64) -> Result<()> {
         let a = ctx.accounts;
         require!(amount > 0 && amount <= a.config.faucet_cap, E::Amount);
-        mint_to(&a.usdc_mint, &a.usdc_ata, a.authority.to_account_info(), a.config.authority_bump, amount)?;
+        mint_to(
+            &a.usdc_mint,
+            &a.usdc_ata,
+            a.authority.to_account_info(),
+            a.config.authority_bump,
+            amount,
+        )?;
         record("faucet", a.owner.key(), amount);
         Ok(())
     }
@@ -362,8 +416,20 @@ pub mod serein {
             units(mul_div(amount.into(), a.lp_mint.supply.into(), nav)?)?
         };
         require!(shares > 0, E::Amount);
-        transfer(&a.usdc_ata, &a.lp_vault, a.owner.to_account_info(), None, amount)?;
-        mint_to(&a.lp_mint, &a.lp_ata, a.authority.to_account_info(), a.config.authority_bump, shares)?;
+        transfer(
+            &a.usdc_ata,
+            &a.lp_vault,
+            a.owner.to_account_info(),
+            None,
+            amount,
+        )?;
+        mint_to(
+            &a.lp_mint,
+            &a.lp_ata,
+            a.authority.to_account_info(),
+            a.config.authority_bump,
+            shares,
+        )?;
         a.pool.total_lp_deposited = add(a.pool.total_lp_deposited, amount)?;
         record("lp_deposit", a.owner.key(), amount);
         Ok(())
@@ -380,12 +446,23 @@ pub mod serein {
             authority: a.owner.to_account_info(),
         };
         token::burn(CpiContext::new(token::ID, burn), shares)?;
-        transfer(&a.lp_vault, &a.usdc_ata, a.authority.to_account_info(), Some(a.config.authority_bump), amount)?;
+        transfer(
+            &a.lp_vault,
+            &a.usdc_ata,
+            a.authority.to_account_info(),
+            Some(a.config.authority_bump),
+            amount,
+        )?;
         record("lp_withdraw", a.owner.key(), amount);
         Ok(())
     }
     /// Move LP cash to or from the liquidity account's trading collateral.
-    pub fn allocate_liquidity(ctx: Context<AllocateLiquidity>, amount: u64, to_market_making: bool) -> Result<()> {
+    /// When returning cash to the LP vault, supply books for markets with resting orders in index order.
+    pub fn allocate_liquidity<'info>(
+        ctx: Context<'info, AllocateLiquidity<'info>>,
+        amount: u64,
+        to_market_making: bool,
+    ) -> Result<()> {
         let a = ctx.accounts;
         a.config.oracle_signer(a.actor.key())?;
         require!(amount > 0, E::Amount);
@@ -400,15 +477,37 @@ pub mod serein {
                 u128::from(left) * PPM >= nav * u128::from(a.config.ex.min_credit_liquidity_ppm),
                 E::Liquidity
             );
-            transfer(&a.lp_vault, &a.clearing_vault, a.authority.to_account_info(), bump, amount)?;
+            transfer(
+                &a.lp_vault,
+                &a.clearing_vault,
+                a.authority.to_account_info(),
+                bump,
+                amount,
+            )?;
             l.collateral = i64_of(i128::from(l.collateral) + i128::from(amount))?;
-            a.pool.liquidity_allocated = i64_of(i128::from(a.pool.liquidity_allocated) + i128::from(amount))?;
+            a.pool.liquidity_allocated =
+                i64_of(i128::from(a.pool.liquidity_allocated) + i128::from(amount))?;
         } else {
             require!(i128::from(amount) <= i128::from(l.collateral), E::Liquidity);
+            let mut remaining = ctx.remaining_accounts;
+            let resting = other_book_cost(
+                [&a.market0, &a.market1, &a.market2],
+                l,
+                None,
+                a.config.ex.maker_fee_ppm,
+                &mut remaining,
+            )?;
             l.collateral -= amount as i64;
-            require!(equity(l, &r) >= transfer_margin(l, &r), E::Margin);
-            transfer(&a.clearing_vault, &a.lp_vault, a.authority.to_account_info(), bump, amount)?;
-            a.pool.liquidity_allocated = i64_of(i128::from(a.pool.liquidity_allocated) - i128::from(amount))?;
+            require!(equity(l, &r) >= transfer_margin(l, &r, resting), E::Margin);
+            transfer(
+                &a.clearing_vault,
+                &a.lp_vault,
+                a.authority.to_account_info(),
+                bump,
+                amount,
+            )?;
+            a.pool.liquidity_allocated =
+                i64_of(i128::from(a.pool.liquidity_allocated) - i128::from(amount))?;
         }
         record("allocate_liquidity", a.actor.key(), amount);
         Ok(())
@@ -423,7 +522,13 @@ pub mod serein {
         }
         let lp = portion(total, a.config.ex.lp_fee_share_ppm)?;
         let ins = sub(total, lp)?;
-        transfer(&a.clearing_vault, &a.lp_vault, a.authority.to_account_info(), Some(a.config.authority_bump), lp)?;
+        transfer(
+            &a.clearing_vault,
+            &a.lp_vault,
+            a.authority.to_account_info(),
+            Some(a.config.authority_bump),
+            lp,
+        )?;
         let p = &mut a.pool;
         p.insurance_fund = add(p.insurance_fund, ins)?;
         p.total_fees_to_lp = add(p.total_fees_to_lp, lp)?;
@@ -491,7 +596,13 @@ pub mod serein {
         let from = [&a.sleeve_vault0, &a.sleeve_vault1, &a.sleeve_vault2];
         let mut total = 0;
         for (i, part) in parts.into_iter().enumerate() {
-            transfer(from[i], &a.usdc_ata, a.authority.to_account_info(), Some(a.config.authority_bump), part)?;
+            transfer(
+                from[i],
+                &a.usdc_ata,
+                a.authority.to_account_info(),
+                Some(a.config.authority_bump),
+                part,
+            )?;
             s.sleeves[i].value_wad -= u128::from(part) * WAD;
             total += part;
         }
@@ -511,7 +622,10 @@ pub mod serein {
         require!(!c.paused, E::Paused);
         require!(amount > 0, E::Amount);
         require!(amount <= a.lp_vault.amount, E::Liquidity);
-        require!((1..=MAX_HORIZON_MONTHS).contains(&horizon_months), E::Policy);
+        require!(
+            (1..=MAX_HORIZON_MONTHS).contains(&horizon_months),
+            E::Policy
+        );
         let debt = u.debt()?;
         if debt != 0 || a.perp.has_exposure() {
             require!(horizon_months >= u.horizon_months, E::Policy);
@@ -526,7 +640,13 @@ pub mod serein {
         )?;
         let premium = portion(amount, c.premium_ppm)?;
         require!(add(add(debt, amount)?, premium)? <= budget, E::Budget);
-        transfer(&a.lp_vault, &a.clearing_vault, a.authority.to_account_info(), Some(c.authority_bump), amount)?;
+        transfer(
+            &a.lp_vault,
+            &a.clearing_vault,
+            a.authority.to_account_info(),
+            Some(c.authority_bump),
+            amount,
+        )?;
         a.perp.collateral = i64_of(i128::from(a.perp.collateral) + i128::from(amount))?;
         u.principal_outstanding = add(u.principal_outstanding, amount)?;
         u.premium_outstanding = add(u.premium_outstanding, premium)?;
@@ -549,22 +669,42 @@ pub mod serein {
         phoenix::open(ctx)
     }
     #[cfg(feature = "phoenix")]
-    pub fn phoenix_fund<'info>(ctx: Context<'info, PhoenixFund<'info>>, amount: u64, index_count: u8) -> Result<()> {
+    pub fn phoenix_fund<'info>(
+        ctx: Context<'info, PhoenixFund<'info>>,
+        amount: u64,
+        index_count: u8,
+    ) -> Result<()> {
         phoenix::fund(ctx, amount, index_count)
     }
     #[cfg(feature = "phoenix")]
-    pub fn phoenix_order<'info>(ctx: Context<'info, PhoenixOrder<'info>>, bid: bool, lots: u64, limit_ticks: u64, reduce_only: bool, index_count: u8) -> Result<()> {
+    pub fn phoenix_order<'info>(
+        ctx: Context<'info, PhoenixOrder<'info>>,
+        bid: bool,
+        lots: u64,
+        limit_ticks: u64,
+        reduce_only: bool,
+        index_count: u8,
+    ) -> Result<()> {
         phoenix::order(ctx, bid, lots, limit_ticks, reduce_only, index_count)
     }
     #[cfg(feature = "phoenix")]
-    pub fn phoenix_settle<'info>(ctx: Context<'info, PhoenixSettle<'info>>, index_count: u8) -> Result<()> {
+    pub fn phoenix_settle<'info>(
+        ctx: Context<'info, PhoenixSettle<'info>>,
+        index_count: u8,
+    ) -> Result<()> {
         phoenix::settle_route(ctx, index_count)
     }
     pub fn repay(ctx: Context<Repay>, amount: u64) -> Result<()> {
         let a = ctx.accounts;
         require!(amount > 0 && a.user.debt()? > 0, E::Amount);
         let w = Waterfall::allocate(&a.user, amount, &a.config)?;
-        w.pay(&a.usdc_ata, &a.lp_vault, &a.treasury_vault, a.owner.to_account_info(), None)?;
+        w.pay(
+            &a.usdc_ata,
+            &a.lp_vault,
+            &a.treasury_vault,
+            a.owner.to_account_info(),
+            None,
+        )?;
         let paid = w.book(&mut a.user, &mut a.pool)?;
         record("repay", a.user.owner, paid);
         Ok(())
@@ -586,12 +726,24 @@ pub mod serein {
         let from = [&a.sleeve_vault0, &a.sleeve_vault1, &a.sleeve_vault2];
         let bump = Some(a.config.authority_bump);
         for (i, part) in parts.into_iter().enumerate() {
-            transfer(from[i], &a.lp_vault, a.authority.to_account_info(), bump, part)?;
+            transfer(
+                from[i],
+                &a.lp_vault,
+                a.authority.to_account_info(),
+                bump,
+                part,
+            )?;
             s.sleeves[i].value_wad -= u128::from(part) * WAD;
         }
         let w = Waterfall::allocate(u, amount, &a.config)?;
         // Every unit already sits in the LP vault; forward the treasury's premium share.
-        transfer(&a.lp_vault, &a.treasury_vault, a.authority.to_account_info(), bump, w.treasury)?;
+        transfer(
+            &a.lp_vault,
+            &a.treasury_vault,
+            a.authority.to_account_info(),
+            bump,
+            w.treasury,
+        )?;
         w.book(u, &mut a.pool)?;
         u.shares = u.shares.checked_sub(burn).ok_or(E::Math)?;
         s.total_shares = s.total_shares.checked_sub(burn).ok_or(E::Math)?;
@@ -606,13 +758,20 @@ pub mod serein {
     pub fn perp_deposit(ctx: Context<PerpFunds>, amount: u64) -> Result<()> {
         let a = ctx.accounts;
         require!(amount > 0, E::Amount);
-        transfer(&a.usdc_ata, &a.clearing_vault, a.owner.to_account_info(), None, amount)?;
+        transfer(
+            &a.usdc_ata,
+            &a.clearing_vault,
+            a.owner.to_account_info(),
+            None,
+            amount,
+        )?;
         a.perp.collateral = i64_of(i128::from(a.perp.collateral) + i128::from(amount))?;
         record("perp_deposit", a.owner.key(), amount);
         Ok(())
     }
     /// Own funds only: blocked while margin advanced by LPs is outstanding (settle instead).
-    pub fn perp_withdraw(ctx: Context<PerpFunds>, amount: u64) -> Result<()> {
+    /// Supply read-only books for markets with resting orders in ascending market-index order.
+    pub fn perp_withdraw<'info>(ctx: Context<'info, PerpFunds<'info>>, amount: u64) -> Result<()> {
         let a = ctx.accounts;
         require!(amount > 0, E::Amount);
         if a.user.owner == &crate::ID && !a.user.data_is_empty() {
@@ -620,29 +779,59 @@ pub mod serein {
             require!(u.debt()? == 0, E::Locked);
         }
         let r = risk!(a);
+        let mut remaining = ctx.remaining_accounts;
+        let resting = other_book_cost(
+            [&a.market0, &a.market1, &a.market2],
+            &a.perp,
+            None,
+            a.config.ex.maker_fee_ppm,
+            &mut remaining,
+        )?;
         require_fresh(&a.perp, [&a.market0, &a.market1, &a.market2], &a.config)?;
         let p = &mut a.perp;
         settle_all_funding(p, &r)?;
         require!(i128::from(amount) <= i128::from(p.collateral), E::Margin);
         p.collateral -= amount as i64;
-        require!(equity(p, &r) >= transfer_margin(p, &r), E::Margin);
-        transfer(&a.clearing_vault, &a.usdc_ata, a.authority.to_account_info(), Some(a.config.authority_bump), amount)?;
+        require!(equity(p, &r) >= transfer_margin(p, &r, resting), E::Margin);
+        transfer(
+            &a.clearing_vault,
+            &a.usdc_ata,
+            a.authority.to_account_info(),
+            Some(a.config.authority_bump),
+            amount,
+        )?;
         record("perp_withdraw", a.owner.key(), amount);
         Ok(())
     }
-    pub fn set_leverage(ctx: Context<Manage>, market: u8, leverage: u8) -> Result<()> {
+    /// Supply read-only books for markets with resting orders in ascending market-index order.
+    pub fn set_leverage<'info>(
+        ctx: Context<'info, Manage<'info>>,
+        market: u8,
+        leverage: u8,
+    ) -> Result<()> {
         let a = ctx.accounts;
         a.perp.can_trade(a.signer.key())?;
         let ms = [&a.market0, &a.market1, &a.market2];
         let i = usize::from(market);
-        require!(i < MARKETS && leverage >= 1 && leverage <= ms[i].max_leverage, E::Parameter);
+        require!(
+            i < MARKETS && leverage >= 1 && leverage <= ms[i].max_leverage,
+            E::Parameter
+        );
         let r = risk!(a);
-        let before = initial_margin(&a.perp, &r);
+        let mut remaining = ctx.remaining_accounts;
+        let resting = other_book_cost(
+            [&a.market0, &a.market1, &a.market2],
+            &a.perp,
+            None,
+            a.config.ex.maker_fee_ppm,
+            &mut remaining,
+        )?;
+        let before = initial_margin(&a.perp, &r, resting);
         a.perp.positions[i].leverage = leverage;
-        if initial_margin(&a.perp, &r) > before {
+        if initial_margin(&a.perp, &r, resting) > before {
             require_fresh(&a.perp, [&a.market0, &a.market1, &a.market2], &a.config)?;
         }
-        margin_check(&a.perp, &r, before)?;
+        margin_check(&a.perp, &r, before, resting)?;
         record("set_leverage", a.perp.key(), leverage.into());
         Ok(())
     }
@@ -656,11 +845,13 @@ pub mod serein {
 
     // ---------- order book ----------
 
+    /// Supply read-only books for markets with resting orders in ascending market-index order.
+    /// Omit the named trade book from this list. Any maker accounts follow these books.
     pub fn place_order<'info>(ctx: Context<'info, Trade<'info>>, args: OrderArgs) -> Result<()> {
         let a = ctx.accounts;
         let c = &a.config;
         let i = usize::from(args.market);
-        require!(i < MARKETS && args.side <= SELL, E::Parameter);
+        require!(i < MARKETS, E::Parameter);
         a.perp.can_trade(a.signer.key())?;
         let t = now()?;
         let r = risk!(a);
@@ -674,28 +865,44 @@ pub mod serein {
                 require!(!c.paused && m.active, E::Paused);
                 m.fresh(c)?;
                 require_fresh(&a.perp, ms, c)?;
-                require!(notional(args.base, m.mark_price) >= u128::from(c.ex.min_order_notional), E::MinNotional);
+                require!(
+                    notional(args.base, m.mark_price) >= u128::from(c.ex.min_order_notional),
+                    E::MinNotional
+                );
             }
         }
         settle_all_funding(&mut a.perp, &r)?;
-        let im_before = initial_margin(&a.perp, &r);
-        let mut makers = load_makers(ctx.remaining_accounts, key)?;
+        let mut remaining = ctx.remaining_accounts;
+        let cross_market_cost = other_book_cost(
+            [&a.market0, &a.market1, &a.market2],
+            &a.perp,
+            Some(i),
+            c.ex.maker_fee_ppm,
+            &mut remaining,
+        )?;
+        let mut makers = load_makers(remaining, key)?;
         let m = markets!(a).into_iter().nth(i).unwrap();
         let long_before = m.long_oi;
         let mut book = a.book.load_mut()?;
+        let cost = |book: &OrderBook| {
+            cross_market_cost + book_cost(book, key, r.mark[i], c.ex.maker_fee_ppm)
+        };
+        let im_before = initial_margin(&a.perp, &r, cost(&book));
         let spec = Spec {
-            buy: args.side == BUY,
+            side: args.side,
             price: args.price,
             base: args.base,
             tif: args.tif,
             reduce_only: args.reduce_only,
             client_id: args.client_id,
         };
-        execute(&mut book, m, c, key, &mut a.perp, &mut makers, spec, t)?;
+        execute(&mut book, m, c, &r, key, &mut a.perp, &mut makers, spec, t)?;
         oi_check(m, long_before)?;
+        let after_cost = cost(&book);
         drop(book);
         save_makers(&makers)?;
-        margin_check(&a.perp, &r, im_before)
+        margin_check(&a.perp, &r, im_before, after_cost)?;
+        balanced_oi(m)
     }
     pub fn cancel_order(ctx: Context<Trade>, market: u8, order_id: u64) -> Result<()> {
         let a = ctx.accounts;
@@ -713,7 +920,15 @@ pub mod serein {
         release(&mut a.perp, i, bids, o.base, true);
         m.best_bid = book.best_price(true);
         m.best_ask = book.best_price(false);
-        emit!(OrderEvent { market, owner: key, id: o.id, side: if bids { BUY } else { SELL }, price: o.price, base: o.base, kind: 1 });
+        emit!(OrderEvent {
+            market,
+            owner: key,
+            id: o.id,
+            side: Side::from_bid(bids),
+            price: o.price,
+            base: o.base,
+            kind: OrderEventKind::Cancelled
+        });
         Ok(())
     }
     pub fn cancel_all(ctx: Context<Trade>, market: u8) -> Result<()> {
@@ -729,37 +944,75 @@ pub mod serein {
         Ok(())
     }
     /// Market-maker batch: cancel own orders in one book, then post-only quotes. Crossing quotes are skipped.
-    pub fn replace_quotes(ctx: Context<Trade>, market: u8, quotes: Vec<Quote>) -> Result<()> {
+    /// Supply read-only books for markets with resting orders in ascending market-index order.
+    /// Omit the named trade book from this list. Any maker accounts follow these books.
+    pub fn replace_quotes<'info>(
+        ctx: Context<'info, Trade<'info>>,
+        market: u8,
+        quotes: Vec<Quote>,
+    ) -> Result<()> {
         let a = ctx.accounts;
         let c = &a.config;
         a.perp.can_trade(a.signer.key())?;
         let i = usize::from(market);
-        require!(i < MARKETS && quotes.len() <= 24, E::Parameter);
+        require!(
+            i < MARKETS && quotes.len() <= usize::from(MAX_QUOTES),
+            E::Parameter
+        );
         let t = now()?;
         let r = risk!(a);
         let key = a.perp.key();
         require!(!c.paused, E::Paused);
         settle_all_funding(&mut a.perp, &r)?;
-        let im_before = initial_margin(&a.perp, &r);
+        let mut remaining = ctx.remaining_accounts;
+        let cross_market_cost = other_book_cost(
+            [&a.market0, &a.market1, &a.market2],
+            &a.perp,
+            Some(i),
+            c.ex.maker_fee_ppm,
+            &mut remaining,
+        )?;
         let m = markets!(a).into_iter().nth(i).unwrap();
         require_keys_eq!(a.book.key(), m.book, E::Parameter);
         require!(m.active, E::Paused);
         m.fresh(c)?;
         let mut book = a.book.load_mut()?;
+        let cost = |book: &OrderBook| {
+            cross_market_cost + book_cost(book, key, r.mark[i], c.ex.maker_fee_ppm)
+        };
+        let im_before = initial_margin(&a.perp, &r, cost(&book));
         engine::cancel_all(&mut book, m, key, &mut a.perp);
         for q in quotes {
             checked_tick(m, q.price, q.base)?;
-            require!(notional(q.base, q.price) >= u128::from(c.ex.min_order_notional), E::MinNotional);
-            let buy = q.side == BUY;
+            require!(
+                notional(q.base, q.price) >= u128::from(c.ex.min_order_notional),
+                E::MinNotional
+            );
+            let buy = q.side == Side::Buy;
             let opposite = book.best_price(!buy);
-            if opposite > 0 && (if buy { q.price >= opposite } else { q.price <= opposite }) {
+            if opposite > 0
+                && (if buy {
+                    q.price >= opposite
+                } else {
+                    q.price <= opposite
+                })
+            {
                 continue;
             }
-            let spec = Spec { buy, price: q.price, base: q.base, tif: TIF_ALO, reduce_only: false, client_id: 0 };
-            execute(&mut book, m, c, key, &mut a.perp, &mut [], spec, t)?;
+            let spec = Spec {
+                side: q.side,
+                price: q.price,
+                base: q.base,
+                tif: Tif::Alo,
+                reduce_only: false,
+                client_id: 0,
+            };
+            execute(&mut book, m, c, &r, key, &mut a.perp, &mut [], spec, t)?;
         }
+        let after_cost = cost(&book);
         drop(book);
-        margin_check(&a.perp, &r, im_before)
+        margin_check(&a.perp, &r, im_before, after_cost)?;
+        balanced_oi(m)
     }
 
     // ---------- trigger orders (TP/SL) ----------
@@ -768,8 +1021,8 @@ pub mod serein {
     pub fn place_trigger(
         ctx: Context<Manage>,
         market: u8,
-        side: u8,
-        kind: u8,
+        side: Side,
+        kind: TriggerKind,
         trigger_price: u64,
         size: u64,
         limit_price: u64,
@@ -777,12 +1030,31 @@ pub mod serein {
         let a = ctx.accounts;
         a.perp.can_trade(a.signer.key())?;
         let i = usize::from(market);
-        require!(i < MARKETS && side <= SELL && kind <= 1 && trigger_price > 0, E::Parameter);
+        require!(i < MARKETS && trigger_price > 0, E::Parameter);
         let m = [&a.market0, &a.market1, &a.market2][i];
-        require!(size % m.lot == 0 && limit_price % m.tick == 0, E::Tick);
-        let t = Trigger { active: true, market, kind, side, trigger_price, limit_price, size };
-        require!(m.mark_price > 0 && !fires(&t, m.mark_price), E::TriggerImmediate);
-        let slot = a.perp.triggers.iter().position(|x| !x.active).ok_or(E::TriggerFull)?;
+        require!(
+            size.is_multiple_of(m.lot) && limit_price.is_multiple_of(m.tick),
+            E::Tick
+        );
+        let t = Trigger {
+            active: true,
+            market,
+            kind,
+            side,
+            trigger_price,
+            limit_price,
+            size,
+        };
+        require!(
+            m.mark_price > 0 && !fires(&t, m.mark_price),
+            E::TriggerImmediate
+        );
+        let slot = a
+            .perp
+            .triggers
+            .iter()
+            .position(|x| !x.active)
+            .ok_or(E::TriggerFull)?;
         a.perp.triggers[slot] = t;
         record("place_trigger", a.perp.key(), slot as u64);
         Ok(())
@@ -795,7 +1067,11 @@ pub mod serein {
         Ok(())
     }
     /// Permissionless (keeper). Fires on mark price, then trades reduce-only.
-    pub fn execute_trigger<'info>(ctx: Context<'info, Trade<'info>>, market: u8, slot: u8) -> Result<()> {
+    pub fn execute_trigger<'info>(
+        ctx: Context<'info, Trade<'info>>,
+        market: u8,
+        slot: u8,
+    ) -> Result<()> {
         let a = ctx.accounts;
         let c = &a.config;
         let s = usize::from(slot);
@@ -812,27 +1088,42 @@ pub mod serein {
         m.fresh(c)?;
         require!(fires(&tr, m.mark_price), E::NotTriggered);
         a.perp.triggers[s].active = false;
-        let buy = tr.side == BUY;
+        let buy = tr.side == Side::Buy;
         let open = reducible(&a.perp, i, buy);
         if open == 0 {
-            return Ok(());
+            return balanced_oi(m);
         }
-        let size = if tr.size == 0 { open } else { tr.size.min(open) };
+        let size = if tr.size == 0 {
+            open
+        } else {
+            tr.size.min(open)
+        };
         settle_all_funding(&mut a.perp, &r)?;
         let (price, tif) = if tr.limit_price > 0 {
-            (tr.limit_price, TIF_GTC)
+            (tr.limit_price, Tif::Gtc)
         } else {
             let band = u128::from(m.mark_price) * u128::from(c.ex.trigger_slippage_ppm) / PPM;
-            let p = if buy { u128::from(m.mark_price) + band } else { u128::from(m.mark_price) - band };
-            (round_tick(p, m.tick, buy), TIF_IOC)
+            let p = if buy {
+                u128::from(m.mark_price) + band
+            } else {
+                u128::from(m.mark_price) - band
+            };
+            (round_tick(p, m.tick, buy), Tif::Ioc)
         };
         let mut book = a.book.load_mut()?;
-        let spec = Spec { buy, price, base: size, tif, reduce_only: true, client_id: 0 };
-        execute(&mut book, m, c, key, &mut a.perp, &mut makers, spec, t)?;
+        let spec = Spec {
+            side: tr.side,
+            price,
+            base: size,
+            tif,
+            reduce_only: true,
+            client_id: 0,
+        };
+        execute(&mut book, m, c, &r, key, &mut a.perp, &mut makers, spec, t)?;
         drop(book);
         save_makers(&makers)?;
         record("execute_trigger", key, size);
-        Ok(())
+        balanced_oi(m)
     }
 
     // ---------- liquidation ----------
@@ -870,13 +1161,32 @@ pub mod serein {
             }
             let buy = pos < 0;
             let band = u128::from(m.mark_price) * u128::from(c.ex.liq_slippage_ppm) / PPM;
-            let p = if buy { u128::from(m.mark_price) + band } else { u128::from(m.mark_price) - band };
-            let spec = Spec { buy, price: round_tick(p, m.tick, buy), base: size, tif: TIF_IOC, reduce_only: true, client_id: 0 };
-            let out = execute(&mut book, m, c, key, &mut a.perp, &mut makers, spec, t)?;
-            emit!(LiquidationEvent { account: key, market, base: out.filled, backstop: false, equity: eq as i64, maintenance: mm as i64 });
+            let p = if buy {
+                u128::from(m.mark_price) + band
+            } else {
+                u128::from(m.mark_price) - band
+            };
+            let spec = Spec {
+                side: Side::from_bid(buy),
+                price: round_tick(p, m.tick, buy),
+                base: size,
+                tif: Tif::Ioc,
+                reduce_only: true,
+                client_id: 0,
+            };
+            let out = execute(&mut book, m, c, &r, key, &mut a.perp, &mut makers, spec, t)?;
+            emit!(LiquidationEvent {
+                account: key,
+                market,
+                base: out.filled,
+                backstop: false,
+                equity: eq as i64,
+                maintenance: mm as i64
+            });
         }
         drop(book);
-        save_makers(&makers)
+        save_makers(&makers)?;
+        balanced_oi(m)
     }
     /// Permissionless. Below 2/3 of maintenance margin with no resting orders, every position and the
     /// remaining collateral move to the LP liquidity account at mark. Bad debt is covered by the
@@ -891,7 +1201,10 @@ pub mod serein {
         settle_all_funding(&mut a.liquidity, &r)?;
         let eq = equity(&a.perp, &r);
         let mm = maintenance_margin(&a.perp, &r);
-        require!(eq * 1_000_000 < mm * i128::from(c.ex.backstop_ppm), E::Healthy);
+        require!(
+            eq * 1_000_000 < mm * i128::from(c.ex.backstop_ppm),
+            E::Healthy
+        );
         let key = a.perp.key();
         for m in markets!(a) {
             let i = m.index as usize;
@@ -903,21 +1216,27 @@ pub mod serein {
             let mark = m.mark_price;
             fill_account(&mut a.perp, m, pos < 0, size, mark, 0)?;
             fill_account(&mut a.liquidity, m, pos > 0, size, mark, 0)?;
-            emit!(LiquidationEvent { account: key, market: m.index, base: size, backstop: true, equity: eq as i64, maintenance: mm as i64 });
+            emit!(LiquidationEvent {
+                account: key,
+                market: m.index,
+                base: size,
+                backstop: true,
+                equity: eq as i64,
+                maintenance: mm as i64
+            });
         }
         let left = i128::from(a.perp.collateral);
         let l = &mut a.liquidity;
         if left >= 0 {
             l.collateral = i64_of(i128::from(l.collateral) + left)?;
         } else {
-            let deficit = left.unsigned_abs() as u64;
-            let covered = deficit.min(a.pool.insurance_fund);
-            a.pool.insurance_fund -= covered;
-            a.pool.bad_debt_total = add(a.pool.bad_debt_total, deficit)?;
-            l.collateral = i64_of(i128::from(l.collateral) - i128::from(deficit - covered))?;
+            allocate_loss(&mut a.pool, l, a.perp.collateral.unsigned_abs())?;
         }
         a.perp.collateral = 0;
         a.perp.triggers = [Trigger::default(); TRIGGERS];
+        for market in markets!(a) {
+            balanced_oi(market)?;
+        }
         Ok(())
     }
 }

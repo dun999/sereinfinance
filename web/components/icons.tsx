@@ -4,7 +4,7 @@ import TokenPYUSD from "@web3icons/react/icons/tokens/TokenPYUSD";
 import TokenBTC from "@web3icons/react/icons/tokens/TokenBTC";
 import TokenETH from "@web3icons/react/icons/tokens/TokenETH";
 import TokenUSDE from "@web3icons/react/icons/tokens/TokenUSDE";
-import { siNvidia, siSolana } from "simple-icons";
+import { siSolana } from "simple-icons";
 import { useId, type ComponentType } from "react";
 
 export const Arrow = () => (
@@ -62,20 +62,8 @@ export function SolanaLogo({ size = 22 }: { size?: number }) {
   );
 }
 
-export const NvidiaLogo = ({ size = 22 }: { size?: number }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" aria-label="NVIDIA" role="img"><path d={siNvidia.path} fill={`#${siNvidia.hex}`} /></svg>
-);
-
-/** S&P 500 index tile: a ticker plate, not a pictogram, as trading apps show indices. */
-export const IndexTile = ({ size = 44, label = "US500" }: { size?: number; label?: string }) => (
-  <span className="asset-ic idx" style={{ width: size, height: size }}>{label.replace("US", "")}</span>
-);
-
 export { HandCoins } from "@phosphor-icons/react/dist/ssr/HandCoins";
 export { HourglassMedium } from "@phosphor-icons/react/dist/ssr/HourglassMedium";
-export { Wallet } from "@phosphor-icons/react/dist/ssr/Wallet";
-export { Timer } from "@phosphor-icons/react/dist/ssr/Timer";
-export { CheckCircle } from "@phosphor-icons/react/dist/ssr/CheckCircle";
 export { Plus } from "@phosphor-icons/react/dist/ssr/Plus";
 export { Percent } from "@phosphor-icons/react/dist/ssr/Percent";
 export { ShieldCheck } from "@phosphor-icons/react/dist/ssr/ShieldCheck";
@@ -83,12 +71,8 @@ export { SquaresFour } from "@phosphor-icons/react/dist/ssr/SquaresFour";
 export { Vault } from "@phosphor-icons/react/dist/ssr/Vault";
 export { ChartLineUp } from "@phosphor-icons/react/dist/ssr/ChartLineUp";
 export { ListBullets } from "@phosphor-icons/react/dist/ssr/ListBullets";
-export { Lightning } from "@phosphor-icons/react/dist/ssr/Lightning";
-export { Coins } from "@phosphor-icons/react/dist/ssr/Coins";
-export { Drop } from "@phosphor-icons/react/dist/ssr/Drop";
 export { ArrowSquareOut } from "@phosphor-icons/react/dist/ssr/ArrowSquareOut";
 export { ArrowLeft } from "@phosphor-icons/react/dist/ssr/ArrowLeft";
-export { Clock } from "@phosphor-icons/react/dist/ssr/Clock";
 export { Eye } from "@phosphor-icons/react/dist/ssr/Eye";
 export { CaretDown } from "@phosphor-icons/react/dist/ssr/CaretDown";
 export { Sun } from "@phosphor-icons/react/dist/ssr/Sun";

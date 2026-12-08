@@ -206,15 +206,19 @@ def credit_quote(principal, apy, months):
 # ---------------------------------------------------------------- 4. time margin
 def months_to_repay(debt, principal, apy):
     """Sweep mode: principal held at P, cash yield P*r swept to debt. T = D / (P r)."""
+    if debt == 0:
+        return 0.0
     r = cash_rate(apy)
-    return None if r <= 0 else debt / (principal * r) * 12
+    return None if principal == 0 or r <= 0 else debt / (principal * r) * 12
 
 
 def months_to_repay_accrue(debt, principal, apy):
     """Accrue mode: vault compounds, debt settled once P e^{rT} >= P + D.
     T = ln(1 + D/P) / r  (always <= sweep time, since ln(1+x) < x)."""
+    if debt == 0:
+        return 0.0
     r = cash_rate(apy)
-    return None if r <= 0 else math.log1p(debt / principal) / r * 12
+    return None if principal == 0 or r <= 0 else math.log1p(debt / principal) / r * 12
 
 
 def months_compounding_debt(credit, principal, apy, borrow_apy):

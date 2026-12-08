@@ -53,4 +53,6 @@ pub enum ProtocolError {
     Maker,
     #[msg("Too many open orders")]
     TooManyOrders,
+    #[msg("Long and short open interest differ")]
+    Invariant,
 }

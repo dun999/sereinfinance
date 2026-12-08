@@ -161,7 +161,8 @@ export type Serein = {
     {
       "name": "allocateLiquidity",
       "docs": [
-        "Move LP cash to or from the liquidity account's trading collateral."
+        "Move LP cash to or from the liquidity account's trading collateral.",
+        "When returning cash to the LP vault, supply books for markets with resting orders in index order."
       ],
       "discriminator": [
         27,
@@ -3615,7 +3616,8 @@ export type Serein = {
     {
       "name": "perpWithdraw",
       "docs": [
-        "Own funds only: blocked while margin advanced by LPs is outstanding (settle instead)."
+        "Own funds only: blocked while margin advanced by LPs is outstanding (settle instead).",
+        "Supply read-only books for markets with resting orders in ascending market-index order."
       ],
       "discriminator": [
         17,
@@ -3832,6 +3834,10 @@ export type Serein = {
     },
     {
       "name": "placeOrder",
+      "docs": [
+        "Supply read-only books for markets with resting orders in ascending market-index order.",
+        "Omit the named trade book from this list. Any maker accounts follow these books."
+      ],
       "discriminator": [
         51,
         194,
@@ -4115,11 +4121,19 @@ export type Serein = {
         },
         {
           "name": "side",
-          "type": "u8"
+          "type": {
+            "defined": {
+              "name": "side"
+            }
+          }
         },
         {
           "name": "kind",
-          "type": "u8"
+          "type": {
+            "defined": {
+              "name": "triggerKind"
+            }
+          }
         },
         {
           "name": "triggerPrice",
@@ -4408,7 +4422,9 @@ export type Serein = {
     {
       "name": "replaceQuotes",
       "docs": [
-        "Market-maker batch: cancel own orders in one book, then post-only quotes. Crossing quotes are skipped."
+        "Market-maker batch: cancel own orders in one book, then post-only quotes. Crossing quotes are skipped.",
+        "Supply read-only books for markets with resting orders in ascending market-index order.",
+        "Omit the named trade book from this list. Any maker accounts follow these books."
       ],
       "discriminator": [
         61,
@@ -4749,6 +4765,9 @@ export type Serein = {
     },
     {
       "name": "setLeverage",
+      "docs": [
+        "Supply read-only books for markets with resting orders in ascending market-index order."
+      ],
       "discriminator": [
         87,
         214,
@@ -4970,6 +4989,83 @@ export type Serein = {
         {
           "name": "active",
           "type": "bool"
+        }
+      ]
+    },
+    {
+      "name": "setMarketOracle",
+      "docs": [
+        "Points a market at another Pyth account for the same feed (for example from the",
+        "Pro-compatible receiver to Pyth's standard sponsored feed). The account must parse as a",
+        "fully verified update for the market's feed id."
+      ],
+      "discriminator": [
+        181,
+        227,
+        15,
+        65,
+        140,
+        150,
+        146,
+        2
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "market",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  114,
+                  107,
+                  101,
+                  116
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "index"
+              }
+            ]
+          }
+        },
+        {
+          "name": "oracle"
+        }
+      ],
+      "args": [
+        {
+          "name": "index",
+          "type": "u8"
         }
       ]
     },
@@ -5582,6 +5678,27 @@ export type Serein = {
                   116,
                   121
                 ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "liquidity",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  101,
+                  114,
+                  112
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "authority"
               }
             ]
           }
@@ -6596,6 +6713,11 @@ export type Serein = {
       "code": 6025,
       "name": "tooManyOrders",
       "msg": "Too many open orders"
+    },
+    {
+      "code": 6026,
+      "name": "invariant",
+      "msg": "Long and short open interest differ"
     }
   ],
   "types": [
@@ -6887,7 +7009,11 @@ export type Serein = {
           },
           {
             "name": "takerSide",
-            "type": "u8"
+            "type": {
+              "defined": {
+                "name": "side"
+              }
+            }
           },
           {
             "name": "price",
@@ -7241,7 +7367,11 @@ export type Serein = {
           },
           {
             "name": "side",
-            "type": "u8"
+            "type": {
+              "defined": {
+                "name": "side"
+              }
+            }
           },
           {
             "name": "price",
@@ -7256,7 +7386,11 @@ export type Serein = {
           },
           {
             "name": "tif",
-            "type": "u8"
+            "type": {
+              "defined": {
+                "name": "tif"
+              }
+            }
           },
           {
             "name": "reduceOnly",
@@ -7366,7 +7500,11 @@ export type Serein = {
           },
           {
             "name": "side",
-            "type": "u8"
+            "type": {
+              "defined": {
+                "name": "side"
+              }
+            }
           },
           {
             "name": "price",
@@ -7378,10 +7516,28 @@ export type Serein = {
           },
           {
             "name": "kind",
-            "docs": [
-              "0 placed, 1 cancelled, 2 expired by self-trade prevention."
-            ],
-            "type": "u8"
+            "type": {
+              "defined": {
+                "name": "orderEventKind"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "orderEventKind",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "placed"
+          },
+          {
+            "name": "cancelled"
+          },
+          {
+            "name": "expired"
           }
         ]
       }
@@ -7610,7 +7766,11 @@ export type Serein = {
         "fields": [
           {
             "name": "side",
-            "type": "u8"
+            "type": {
+              "defined": {
+                "name": "side"
+              }
+            }
           },
           {
             "name": "price",
@@ -7647,6 +7807,20 @@ export type Serein = {
           {
             "name": "remaining",
             "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "side",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "buy"
+          },
+          {
+            "name": "sell"
           }
         ]
       }
@@ -7721,6 +7895,23 @@ export type Serein = {
       }
     },
     {
+      "name": "tif",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "gtc"
+          },
+          {
+            "name": "ioc"
+          },
+          {
+            "name": "alo"
+          }
+        ]
+      }
+    },
+    {
       "name": "trigger",
       "type": {
         "kind": "struct",
@@ -7735,17 +7926,22 @@ export type Serein = {
           },
           {
             "name": "kind",
-            "docs": [
-              "0 take profit, 1 stop loss."
-            ],
-            "type": "u8"
+            "type": {
+              "defined": {
+                "name": "triggerKind"
+              }
+            }
           },
           {
             "name": "side",
             "docs": [
               "Side of the closing order: SELL closes a long, BUY closes a short."
             ],
-            "type": "u8"
+            "type": {
+              "defined": {
+                "name": "side"
+              }
+            }
           },
           {
             "name": "triggerPrice",
@@ -7764,6 +7960,20 @@ export type Serein = {
               "Zero closes the whole position at trigger time."
             ],
             "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "triggerKind",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "takeProfit"
+          },
+          {
+            "name": "stopLoss"
           }
         ]
       }
@@ -7826,6 +8036,53 @@ export type Serein = {
           }
         ]
       }
+    }
+  ],
+  "constants": [
+    {
+      "name": "bookDepth",
+      "type": "u8",
+      "value": "48"
+    },
+    {
+      "name": "fillLog",
+      "type": "u8",
+      "value": "24"
+    },
+    {
+      "name": "markets",
+      "type": "u8",
+      "value": "3"
+    },
+    {
+      "name": "maxFills",
+      "type": "u8",
+      "value": "16"
+    },
+    {
+      "name": "maxHorizonMonths",
+      "type": "u8",
+      "value": "36"
+    },
+    {
+      "name": "maxOpenOrders",
+      "type": "u16",
+      "value": "40"
+    },
+    {
+      "name": "maxQuotes",
+      "type": "u8",
+      "value": "24"
+    },
+    {
+      "name": "sleeves",
+      "type": "u8",
+      "value": "3"
+    },
+    {
+      "name": "triggers",
+      "type": "u8",
+      "value": "8"
     }
   ]
 };

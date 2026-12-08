@@ -112,6 +112,18 @@ pub struct ConfigureMarket<'info> {
 }
 
 #[derive(Accounts)]
+#[instruction(index: u8)]
+pub struct SetMarketOracle<'info> {
+    pub admin: Signer<'info>,
+    #[account(seeds = [b"config"], bump = config.bump, has_one = admin)]
+    pub config: Box<Account<'info, Config>>,
+    #[account(mut, seeds = [b"market", index.to_le_bytes().as_ref()], bump = market.bump)]
+    pub market: Box<Account<'info, Market>>,
+    /// CHECK: Owner, verification level and feed id are checked by oracle::read_pyth.
+    pub oracle: UncheckedAccount<'info>,
+}
+
+#[derive(Accounts)]
 pub struct InitLiquidity<'info> {
     #[account(mut)]
     pub admin: Signer<'info>,
@@ -382,6 +394,8 @@ pub struct Settle<'info> {
     /// CHECK: PDA used only to authorize transfers and minting.
     #[account(seeds = [b"authority"], bump = config.authority_bump)]
     pub authority: UncheckedAccount<'info>,
+    #[account(mut, seeds = [b"perp", authority.key().as_ref()], bump = liquidity.bump)]
+    pub liquidity: Box<Account<'info, PerpAccount>>,
     #[account(mut, seeds = [b"clearing_vault"], bump = config.clearing_vault_bump)]
     pub clearing_vault: Box<Account<'info, TokenAccount>>,
     #[account(mut, seeds = [b"lp_vault"], bump = config.lp_vault_bump)]

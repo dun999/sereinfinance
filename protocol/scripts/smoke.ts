@@ -2,7 +2,7 @@
 // collateral, draws margin from future yield and trades through the SDK the way the web app does.
 import { Wallet } from "@anchor-lang/core";
 import { Connection, Keypair, LAMPORTS_PER_SOL, Transaction, type TransactionInstruction } from "@solana/web3.js";
-import { E6, MARKETS, SereinClient, type ProtocolState } from "../sdk/src";
+import { E6, MARKETS, SereinClient, type ProtocolState } from "@serein/protocol";
 
 const rpc = process.env.SOLANA_RPC ?? "http://127.0.0.1:8899";
 if (!rpc.includes("127.0.0.1") && !rpc.includes("localhost")) throw new Error("smoke test runs on localnet only");
@@ -27,7 +27,8 @@ async function main() {
   };
   const state = async () => {
     const p: ProtocolState = await client.fetchProtocol();
-    return { p, u: await client.fetchUser(me, p), books: await client.fetchBooks() };
+    const books = await client.fetchBooks();
+    return { p, u: await client.fetchUser(me, p, books), books };
   };
 
   await send("faucet 20,000", await client.faucetIxs(me, 20_000n * ONE));
@@ -58,11 +59,15 @@ async function main() {
   ({ p, u, books } = await state());
   const mine = books[1].orders.find((o) => o.owner.equals(u.perp!.address))!;
   console.log("  resting", mine.side, fmt(mine.sizeE6), "@", fmt(mine.priceE6), "open orders", u.perp!.openOrders);
-  await send("cancel BTC order", await client.cancelOrderIxs(me, 1, mine.id));
 
+  // With the BTC order resting, margin checks elsewhere must be passed the BTC book.
   const eth = p.markets[2];
   const ethSize = ((150n * ONE * E6) / eth.markPriceE6 / eth.lotE6) * eth.lotE6;
-  await send("ETH market sell", await client.placeOrderIxs(me, { market: 2, side: "sell", type: "market", sizeE6: ethSize }, { market: eth, book: books[2] }));
+  await send("ETH market sell (BTC order resting)", await client.placeOrderIxs(me, { market: 2, side: "sell", type: "market", sizeE6: ethSize }, { market: eth, book: books[2] }));
+  await send("set ETH leverage 10x (BTC order resting)", await client.setLeverageIxs(me, 2, 10));
+  ({ p, u, books } = await state());
+  console.log("  margin with resting order: IM", fmt(u.perp!.imRequiredE6), "(without books", fmt((await client.fetchUser(me, p)).perp!.imRequiredE6) + ")");
+  await send("cancel BTC order", await client.cancelOrderIxs(me, 1, mine.id));
   ({ p, u, books } = await state());
   console.log("  equity", fmt(u.perp!.equityE6), "IM", fmt(u.perp!.imRequiredE6), "MM", fmt(u.perp!.mmRequiredE6), "fees", fmt(u.perp!.feesPaidE6));
 

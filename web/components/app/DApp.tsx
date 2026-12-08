@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useState } from "react";
 import { EASE } from "../motion";
@@ -11,7 +12,7 @@ import { AccountPanel, CreditPanel, FaucetPanel, LiquidityPanel, RecoveryPanel, 
 import { MarketPanel } from "./market";
 import { useDerived } from "./derive";
 import { CLUSTER, explorer } from "@/lib/app-config";
-import { PROGRAM_ID } from "@/lib/protocol";
+import { PROGRAM_ID } from "@serein/protocol";
 import { short, usdc } from "@/lib/fmt";
 
 const TABS: { k: Tab; label: string; title: string; sub: string }[] = [
@@ -67,7 +68,7 @@ function TopBar({ tab, go }: { tab: Tab; go: (t: Tab) => void }) {
   if (d.perp?.openOrders) badge.market = String(d.positions.length + d.perp.openOrders);
   return (
     <header className="tbar">
-      <a className="logo" href="/"><Mark size={22} />Serein</a>
+      <Link className="logo" href="/"><Mark size={22} />Serein</Link>
       <nav className="tnav" aria-label="App sections">
         {TABS.map((t) => (
           <button key={t.k} type="button" aria-current={tab === t.k ? "page" : undefined} onClick={() => go(t.k)}>
@@ -123,7 +124,7 @@ function Shell() {
         <span>Test tokens only</span>
         <span className="dfoot-r">
           <a href={explorer("address", PROGRAM_ID.toBase58())} target="_blank" rel="noopener noreferrer">Program {short(PROGRAM_ID)} <ArrowSquareOut /></a>
-          <a href="/"><ArrowLeft /> Back to site</a>
+          <Link href="/"><ArrowLeft /> Back to site</Link>
         </span>
       </footer>
       <Toasts />

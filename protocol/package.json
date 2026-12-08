@@ -1,10 +1,22 @@
 {
   "name": "serein-devnet-tools",
   "private": true,
-  "workspaces": ["sdk"],
+  "scripts": {
+    "bootstrap": "tsx scripts/bootstrap-devnet.ts",
+    "keeper": "tsx scripts/keeper.ts",
+    "smoke": "tsx scripts/smoke.ts",
+    "demo-trader": "tsx scripts/demo-trader.ts",
+    "verify-margin": "tsx scripts/verify-margin.ts",
+    "set-oracles": "tsx scripts/set-oracles.ts"
+  },
+  "dependencies": {
+    "@anchor-lang/core": "^1.2.2",
+    "@serein/protocol": "*",
+    "@solana/web3.js": "^1.99.0"
+  },
   "devDependencies": {
-    "@types/bn.js": "^5.2.0",
     "@types/node": "^22",
+    "esbuild": "0.28.2",
     "typescript": "~5.9.3",
     "tsx": "^4.20.0"
   }

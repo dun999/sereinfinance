@@ -1,4 +1,4 @@
-export { PROGRAM_ID, PYTH_RECEIVER, USDC_DECIMALS, MARKETS, SLEEVES, pda } from "./addresses";
+export { PROGRAM_ID, PYTH_RECEIVER, PYTH_RECEIVER_PRO, USDC_DECIMALS, MARKETS, SLEEVES, pda } from "./addresses";
 export type { MarketSpec, MarketSymbol, SleeveSpec } from "./addresses";
 export {
   E6,
@@ -9,6 +9,7 @@ export {
   quote,
   horizonFor,
   maxDraw,
+  drawFromBudget,
   monthsToRepay,
   roundToTick,
   roundToLot,
@@ -19,10 +20,15 @@ export {
   simulateMarketFill,
   initialMargin,
   maintenanceMargin,
+  transferMargin,
+  orderCost,
+  restingCost,
+  triggerFires,
   equity,
 } from "./math";
-export type { QuoteParams, Risk, RawPosition, Level } from "./math";
-export { SereinClient, BUY, SELL } from "./client";
+export type { QuoteParams, Risk, RawPosition, RestingOrder, Level } from "./math";
+export { SereinClient } from "./client";
+export { SereinErrorCode, type SereinErrorName } from "./idl/serein_errors";
 export { confirmSignature } from "./confirm";
 export type {
   AnchorWallet,
@@ -44,6 +50,7 @@ export type {
   SleeveView,
   StrategyView,
   Tif,
+  TriggerKind,
   TriggerInput,
   TriggerView,
   UserState,

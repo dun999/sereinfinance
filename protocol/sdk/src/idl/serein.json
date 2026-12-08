@@ -155,7 +155,8 @@
     {
       "name": "allocate_liquidity",
       "docs": [
-        "Move LP cash to or from the liquidity account's trading collateral."
+        "Move LP cash to or from the liquidity account's trading collateral.",
+        "When returning cash to the LP vault, supply books for markets with resting orders in index order."
       ],
       "discriminator": [
         27,
@@ -3609,7 +3610,8 @@
     {
       "name": "perp_withdraw",
       "docs": [
-        "Own funds only: blocked while margin advanced by LPs is outstanding (settle instead)."
+        "Own funds only: blocked while margin advanced by LPs is outstanding (settle instead).",
+        "Supply read-only books for markets with resting orders in ascending market-index order."
       ],
       "discriminator": [
         17,
@@ -3826,6 +3828,10 @@
     },
     {
       "name": "place_order",
+      "docs": [
+        "Supply read-only books for markets with resting orders in ascending market-index order.",
+        "Omit the named trade book from this list. Any maker accounts follow these books."
+      ],
       "discriminator": [
         51,
         194,
@@ -4109,11 +4115,19 @@
         },
         {
           "name": "side",
-          "type": "u8"
+          "type": {
+            "defined": {
+              "name": "Side"
+            }
+          }
         },
         {
           "name": "kind",
-          "type": "u8"
+          "type": {
+            "defined": {
+              "name": "TriggerKind"
+            }
+          }
         },
         {
           "name": "trigger_price",
@@ -4402,7 +4416,9 @@
     {
       "name": "replace_quotes",
       "docs": [
-        "Market-maker batch: cancel own orders in one book, then post-only quotes. Crossing quotes are skipped."
+        "Market-maker batch: cancel own orders in one book, then post-only quotes. Crossing quotes are skipped.",
+        "Supply read-only books for markets with resting orders in ascending market-index order.",
+        "Omit the named trade book from this list. Any maker accounts follow these books."
       ],
       "discriminator": [
         61,
@@ -4743,6 +4759,9 @@
     },
     {
       "name": "set_leverage",
+      "docs": [
+        "Supply read-only books for markets with resting orders in ascending market-index order."
+      ],
       "discriminator": [
         87,
         214,
@@ -4964,6 +4983,83 @@
         {
           "name": "active",
           "type": "bool"
+        }
+      ]
+    },
+    {
+      "name": "set_market_oracle",
+      "docs": [
+        "Points a market at another Pyth account for the same feed (for example from the",
+        "Pro-compatible receiver to Pyth's standard sponsored feed). The account must parse as a",
+        "fully verified update for the market's feed id."
+      ],
+      "discriminator": [
+        181,
+        227,
+        15,
+        65,
+        140,
+        150,
+        146,
+        2
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "market",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  114,
+                  107,
+                  101,
+                  116
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "index"
+              }
+            ]
+          }
+        },
+        {
+          "name": "oracle"
+        }
+      ],
+      "args": [
+        {
+          "name": "index",
+          "type": "u8"
         }
       ]
     },
@@ -5576,6 +5672,27 @@
                   116,
                   121
                 ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "liquidity",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  101,
+                  114,
+                  112
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "authority"
               }
             ]
           }
@@ -6590,6 +6707,11 @@
       "code": 6025,
       "name": "TooManyOrders",
       "msg": "Too many open orders"
+    },
+    {
+      "code": 6026,
+      "name": "Invariant",
+      "msg": "Long and short open interest differ"
     }
   ],
   "types": [
@@ -6881,7 +7003,11 @@
           },
           {
             "name": "taker_side",
-            "type": "u8"
+            "type": {
+              "defined": {
+                "name": "Side"
+              }
+            }
           },
           {
             "name": "price",
@@ -7235,7 +7361,11 @@
           },
           {
             "name": "side",
-            "type": "u8"
+            "type": {
+              "defined": {
+                "name": "Side"
+              }
+            }
           },
           {
             "name": "price",
@@ -7250,7 +7380,11 @@
           },
           {
             "name": "tif",
-            "type": "u8"
+            "type": {
+              "defined": {
+                "name": "Tif"
+              }
+            }
           },
           {
             "name": "reduce_only",
@@ -7360,7 +7494,11 @@
           },
           {
             "name": "side",
-            "type": "u8"
+            "type": {
+              "defined": {
+                "name": "Side"
+              }
+            }
           },
           {
             "name": "price",
@@ -7372,10 +7510,28 @@
           },
           {
             "name": "kind",
-            "docs": [
-              "0 placed, 1 cancelled, 2 expired by self-trade prevention."
-            ],
-            "type": "u8"
+            "type": {
+              "defined": {
+                "name": "OrderEventKind"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "OrderEventKind",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Placed"
+          },
+          {
+            "name": "Cancelled"
+          },
+          {
+            "name": "Expired"
           }
         ]
       }
@@ -7604,7 +7760,11 @@
         "fields": [
           {
             "name": "side",
-            "type": "u8"
+            "type": {
+              "defined": {
+                "name": "Side"
+              }
+            }
           },
           {
             "name": "price",
@@ -7641,6 +7801,20 @@
           {
             "name": "remaining",
             "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Side",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Buy"
+          },
+          {
+            "name": "Sell"
           }
         ]
       }
@@ -7715,6 +7889,23 @@
       }
     },
     {
+      "name": "Tif",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Gtc"
+          },
+          {
+            "name": "Ioc"
+          },
+          {
+            "name": "Alo"
+          }
+        ]
+      }
+    },
+    {
       "name": "Trigger",
       "type": {
         "kind": "struct",
@@ -7729,17 +7920,22 @@
           },
           {
             "name": "kind",
-            "docs": [
-              "0 take profit, 1 stop loss."
-            ],
-            "type": "u8"
+            "type": {
+              "defined": {
+                "name": "TriggerKind"
+              }
+            }
           },
           {
             "name": "side",
             "docs": [
               "Side of the closing order: SELL closes a long, BUY closes a short."
             ],
-            "type": "u8"
+            "type": {
+              "defined": {
+                "name": "Side"
+              }
+            }
           },
           {
             "name": "trigger_price",
@@ -7758,6 +7954,20 @@
               "Zero closes the whole position at trigger time."
             ],
             "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "TriggerKind",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "TakeProfit"
+          },
+          {
+            "name": "StopLoss"
           }
         ]
       }
@@ -7820,6 +8030,53 @@
           }
         ]
       }
+    }
+  ],
+  "constants": [
+    {
+      "name": "BOOK_DEPTH",
+      "type": "u8",
+      "value": "48"
+    },
+    {
+      "name": "FILL_LOG",
+      "type": "u8",
+      "value": "24"
+    },
+    {
+      "name": "MARKETS",
+      "type": "u8",
+      "value": "3"
+    },
+    {
+      "name": "MAX_FILLS",
+      "type": "u8",
+      "value": "16"
+    },
+    {
+      "name": "MAX_HORIZON_MONTHS",
+      "type": "u8",
+      "value": "36"
+    },
+    {
+      "name": "MAX_OPEN_ORDERS",
+      "type": "u16",
+      "value": "40"
+    },
+    {
+      "name": "MAX_QUOTES",
+      "type": "u8",
+      "value": "24"
+    },
+    {
+      "name": "SLEEVES",
+      "type": "u8",
+      "value": "3"
+    },
+    {
+      "name": "TRIGGERS",
+      "type": "u8",
+      "value": "8"
     }
   ]
 }

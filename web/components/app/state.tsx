@@ -3,11 +3,11 @@
 import { ConnectionProvider, WalletProvider, useAnchorWallet, useConnection, useWallet } from "@solana/wallet-adapter-react";
 import { LAMPORTS_PER_SOL, PublicKey, Transaction, type TransactionInstruction } from "@solana/web3.js";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { SereinClient, confirmSignature, pda, type AccountFill, type BookView, type ProtocolState, type UserState } from "@/lib/protocol";
+import { SereinClient, confirmSignature, pda, type AccountFill, type BookView, type ProtocolState, type SereinErrorName, type UserState } from "@serein/protocol";
 import { RPC_URL, explorer } from "@/lib/app-config";
 import { TestWalletAdapter } from "@/lib/test-wallet";
 
-export type Toast = { id: number; kind: "ok" | "err" | "pending"; title: string; body?: string; href?: string };
+type Toast = { id: number; kind: "ok" | "err" | "pending"; title: string; body?: string; href?: string };
 
 type Ctx = {
   client: SereinClient;
@@ -46,27 +46,44 @@ export function useNow() {
   return now;
 }
 
-const ERRORS: Record<string, string> = {
-  Margin: "Not enough margin for this order.",
+/** One sentence per program error. Keyed by the generated error names, so a new or renamed error fails the build. */
+const ERRORS: Record<SereinErrorName, string> = {
+  Math: "The amounts are out of range. Try a smaller size.",
+  Parameter: "The protocol rejected this setting.",
+  Unauthorized: "This wallet is not allowed to do that.",
+  Amount: "Enter an amount within the allowed range.",
+  Paused: "New risk is paused. You can still close positions and withdraw.",
+  Liquidity: "Not enough liquidity is available for that amount right now.",
+  Policy: "That payback window is not available.",
+  Budget: "That is more margin than your collateral can back.",
   Stale: "The oracle price is stale. Waiting for a fresh Pyth update.",
+  Locked: "Close positions, cancel orders and settle first.",
+  Healthy: "That account is above maintenance margin.",
+  NothingToSweep: "There is no yield to apply yet.",
+  Oracle: "The market's price feed is not valid.",
+  Margin: "Not enough margin for this order, including your resting orders.",
   Tick: "Price or size is not a multiple of the market's tick or lot size.",
-  MinNotional: "Orders must be worth at least $10.",
+  MinNotional: "The order is below the minimum order value.",
+  BookFull: "The order book is full at this side. Try a closer price.",
   WouldCross: "Post-only order would have traded immediately.",
   ReduceOnly: "Reduce-only order would not reduce your position.",
-  BookFull: "The order book is full at this side. Try a closer price.",
   OpenInterest: "Market open interest is at its cap.",
+  NoOrder: "That order is no longer on the book.",
+  NotTriggered: "The trigger price has not been reached.",
   TriggerImmediate: "That trigger price would fire right away.",
-  TriggerFull: "Trigger slots are full (8 per account).",
-  Locked: "Close positions and settle first.",
-  Budget: "That is more margin than your collateral can back.",
+  TriggerFull: "All trigger slots are in use. Cancel one first.",
+  Maker: "The book changed while you were signing. Try again.",
+  TooManyOrders: "You have too many open orders. Cancel some first.",
+  Invariant: "The protocol rejected an inconsistent state. Nothing changed.",
 };
+const isErrorName = (code: string): code is SereinErrorName => Object.hasOwn(ERRORS, code);
 /** Pull a human sentence out of a failed transaction (Anchor error, wallet rejection, RPC error). */
 function explain(e: unknown): string {
   const err = e as { message?: string; logs?: string[]; transactionLogs?: string[]; name?: string };
   const logs = err.logs ?? err.transactionLogs ?? [];
   for (const l of logs) {
     const code = l.match(/Error Code: (\w+)/)?.[1];
-    if (code && ERRORS[code]) return ERRORS[code];
+    if (code && isErrorName(code)) return ERRORS[code];
     const m = l.match(/Error Message: (.*?)\.?$/);
     if (m) return m[1];
   }
@@ -120,6 +137,7 @@ function Inner({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const tid = useRef(0);
   const protocolRef = useRef<ProtocolState | null>(null);
+  const booksRef = useRef<BookView[] | null>(null);
   // Polling pauses while a transaction is in flight so the public RPC's rate limit goes to the transaction.
   const busyRef = useRef(false);
 
@@ -132,7 +150,11 @@ function Inner({ children }: { children: ReactNode }) {
   const dismiss = useCallback((id: number) => setToasts((v) => v.filter((x) => x.id !== id)), []);
 
   const refreshBooks = useCallback(async () => {
-    try { setBooks(await withRetry(() => client.fetchBooks(), 3)); } catch { /* keep the last book */ }
+    try {
+      const b = await withRetry(() => client.fetchBooks(), 3);
+      booksRef.current = b;
+      setBooks(b);
+    } catch { /* keep the last book */ }
   }, [client]);
 
   const refresh = useCallback(async () => {
@@ -153,7 +175,8 @@ function Inner({ children }: { children: ReactNode }) {
     }
     if (owner && p) {
       // Keep the last good user state when a poll fails; owner changes reset it below.
-      try { setUser(await withRetry(() => client.fetchUser(owner, p!), 3)); } catch { /* keep last */ }
+      // With the books, margin figures include what the program reserves for resting orders.
+      try { setUser(await withRetry(() => client.fetchUser(owner, p!, booksRef.current ?? undefined), 3)); } catch { /* keep last */ }
       withRetry(() => connection.getBalance(owner), 3).then((l) => setSol(l / LAMPORTS_PER_SOL)).catch(() => {});
     } else {
       setUser(null);
@@ -232,7 +255,7 @@ function Inner({ children }: { children: ReactNode }) {
 
 export function AppProviders({ children }: { children: ReactNode }) {
   // The dev-only test wallet is listed only when the local env opts in.
-  const wallets = useMemo(() => (process.env.NEXT_PUBLIC_TEST_WALLET === "1" ? [new TestWalletAdapter()] : []), []);
+  const wallets = useMemo(() => (process.env.NODE_ENV === "development" && process.env.NEXT_PUBLIC_TEST_WALLET === "1" ? [new TestWalletAdapter()] : []), []);
   // Rate-limit retries are ours (withRetry and the poll loop); web3.js's own retry only adds load and console errors.
   return (
     <ConnectionProvider endpoint={RPC_URL} config={{ commitment: "confirmed", disableRetryOnRateLimit: true }}>

@@ -7,7 +7,9 @@
   "dependencies": {
     "@anchor-lang/core": "^1.2.2",
     "@solana/web3.js": "^1.99.0",
-    "@solana/spl-token": "^0.4.15",
-    "bn.js": "^5.2.1"
+    "@solana/spl-token": "^0.4.15"
+  },
+  "devDependencies": {
+    "@types/bn.js": "^5.2.0"
   }
 }

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { motion } from "motion/react";
-import { MARKETS, monthsToRepay } from "@/lib/protocol";
+import { MARKETS, monthsToRepay } from "@serein/protocol";
 import { fromUnits, pctPpm, realTime, signedUsdc, usdc } from "@/lib/fmt";
 import { CHROMA, chroma } from "@/lib/chroma";
 import { EASE } from "../motion";

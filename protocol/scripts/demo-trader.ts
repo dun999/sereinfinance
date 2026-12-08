@@ -3,7 +3,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { Wallet } from "@anchor-lang/core";
 import { Connection, Keypair, LAMPORTS_PER_SOL, Transaction, type TransactionInstruction } from "@solana/web3.js";
-import { E6, SereinClient } from "../sdk/src";
+import { E6, SereinClient } from "@serein/protocol";
 
 const rpc = process.env.SOLANA_RPC ?? "http://127.0.0.1:8899";
 if (!rpc.includes("127.0.0.1") && !rpc.includes("localhost")) throw new Error("localnet only");

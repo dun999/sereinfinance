@@ -29,3 +29,8 @@ CLAUDE.md
 .claude/
 .codex/
 .DS_Store
+
+# Internal: review records and local agent tooling
+SECURITY_AUDIT.md
+audit/
+scripts/agent-guard.sh

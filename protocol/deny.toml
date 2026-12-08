@@ -1,0 +1,20 @@
+# cargo deny check advisories. Every ignore names where the crate is reached and why it does not
+# affect the deployed program. Remove an entry when the upstream graph drops the crate.
+[graph]
+all-features = true
+
+[advisories]
+version = 2
+yanked = "deny"
+ignore = [
+  # In the on-chain graph through anchor-lang and solana crates.
+  { id = "RUSTSEC-2025-0141", reason = "bincode 1.x is unmaintained, not vulnerable. Pulled in by anchor-lang 1.2 and solana crates; no maintained replacement in that graph." },
+  { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek AVX-512 backend bug. The program compiles for SBF, which has no AVX-512, and performs no scalar multiplication; host use is LiteSVM tests only." },
+  # Host-only: the LiteSVM test runtime and its validator crates. Never compiled into the program.
+  { id = "RUSTSEC-2021-0139", reason = "ansi_term unmaintained; litesvm (dev-dependency) only." },
+  { id = "RUSTSEC-2026-0387", reason = "crypto-bigint timing variability; elliptic-curve under LiteSVM's secp256k1/r1 precompiles in tests, no secrets involved." },
+  { id = "RUSTSEC-2026-0385", reason = "ctutils non-constant-time helpers; digest 0.11 under LiteSVM test crates, no secrets involved." },
+  { id = "RUSTSEC-2024-0388", reason = "derivative unmaintained; ark-ec under LiteSVM's alt_bn128 syscalls (dev-dependency) only." },
+  { id = "RUSTSEC-2025-0161", reason = "libsecp256k1 unmaintained; LiteSVM's secp256k1 precompile (dev-dependency) only." },
+  { id = "RUSTSEC-2024-0436", reason = "paste unmaintained, compile-time macro; ark-ff under LiteSVM (dev-dependency) only." },
+]

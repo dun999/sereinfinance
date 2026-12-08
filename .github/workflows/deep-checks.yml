@@ -1,0 +1,99 @@
+name: Deep checks
+# Slower checks: Kani proofs, mutation testing, a long simulation and the live devnet invariants.
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - protocol/programs/serein/src/math.rs
+      - protocol/programs/serein/src/vault.rs
+      - protocol/programs/serein/src/engine.rs
+      - protocol/programs/serein/src/proofs.rs
+      - protocol/.cargo/mutants.toml
+permissions:
+  contents: read
+concurrency:
+  group: deep-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  kani:
+    name: Kani proofs
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: model-checking/kani-github-action@v1
+        with:
+          working-directory: protocol
+          args: -p serein --lib
+
+  mutants:
+    name: Mutation testing (math.rs, vault.rs)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: protocol
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show active-toolchain
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: protocol
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-mutants
+      # Fails if any mutant survives. Scope and test selection: protocol/.cargo/mutants.toml.
+      - run: cargo mutants -j 2 --timeout 180
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mutants
+          path: protocol/mutants.out
+
+  simulation:
+    name: Long simulation (300 cases, fresh seed)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: protocol
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show active-toolchain
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: protocol
+          cache-bin: false
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/anchor
+            ~/.cargo/bin/cargo-build-sbf
+            ~/.cache/solana
+          key: solana-tools-${{ runner.os }}-anchor-1.2.0-build-sbf-4.1.0-platform-v1.57
+      - run: command -v anchor || cargo install --locked anchor-cli --version 1.2.0
+      - run: command -v cargo-build-sbf || cargo install --locked cargo-build-sbf --version 4.1.0
+      - run: cargo build-sbf --manifest-path programs/serein/Cargo.toml --tools-version v1.57 --arch v3
+      # A failure prints the operation history and records the case in tests/proptest-regressions.
+      - run: cargo test --locked --test simulation stateful_simulation
+        env:
+          PROPTEST_CASES: "300"
+          PROPTEST_RNG_SEED: ${{ github.run_id }}
+
+  devnet:
+    name: Devnet invariants
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      # Read-only, public devnet RPC, no secrets.
+      - run: npx tsx protocol/scripts/invariants.ts

@@ -10,7 +10,7 @@ export const E6 = 1_000_000n;
 export const PPM = 1_000_000n;
 export const MAX_HORIZON_MONTHS = 36;
 export const PPB = 1_000_000_000n;
-export const FUNDING_SCALE = 1_000_000_000_000_000n;
+const FUNDING_SCALE = 1_000_000_000_000_000n;
 const U64_MAX = (1n << 64n) - 1n;
 
 export function amount64(value: bigint): bigint {
@@ -137,38 +137,60 @@ export type RawPosition = {
 export function positionLeverage(p: RawPosition, maxLeverage: number) {
   return BigInt(Math.max(1, p.leverage === 0 ? maxLeverage : Math.min(p.leverage, maxLeverage)));
 }
+/** Floor division; BigInt `/` truncates toward zero. */
+const floorDiv = (n: bigint, d: bigint) => (n / d) * d === n || n >= 0n ? n / d : n / d - 1n;
+/** Funding owed, rounded up against the account, as the program settles it. */
 export function pendingFunding(p: RawPosition, cum: bigint) {
-  return (p.base * (cum - p.fundingSnapshot)) / FUNDING_SCALE;
+  return -floorDiv(-p.base * (cum - p.fundingSnapshot), FUNDING_SCALE);
 }
+/** Unrealized P&L at the mark, rounded down for both sides, as the program values it. */
 export function upnl(p: RawPosition, mark: bigint) {
-  return (p.base * mark) / E6 - p.entryQuote;
+  return floorDiv(p.base * mark, E6) - p.entryQuote;
 }
 export function equity(collateral: bigint, ps: RawPosition[], r: Risk) {
   return ps.reduce((e, p, i) => e + upnl(p, r.mark[i]) - pendingFunding(p, r.cumFunding[i]), collateral);
 }
-export function initialMargin(ps: RawPosition[], r: Risk) {
+const ceilDiv = (n: bigint, d: bigint) => (n + d - 1n) / d;
+
+/**
+ * What the program reserves for one resting order beyond its base margin: the loss if it fills at
+ * its price instead of the mark (bids above mark, asks below) plus the maker fee, each rounded up.
+ * Mirrors `order_cost` in engine.rs.
+ */
+export function orderCost(bid: boolean, baseE6: bigint, priceE6: bigint, markE6: bigint, makerFeePpm: number) {
+  const distance = bid ? max(priceE6 - markE6, 0n) : max(markE6 - priceE6, 0n);
+  return ceilDiv(baseE6 * distance, PPM) + ceilDiv(notional(baseE6, priceE6) * BigInt(makerFeePpm), PPM);
+}
+export type RestingOrder = { market: number; side: "buy" | "sell"; sizeE6: bigint; priceE6: bigint };
+/** Sum of `orderCost` over an account's resting orders in every market. */
+export function restingCost(orders: RestingOrder[], r: Risk, makerFeePpm: number) {
+  return orders.reduce((t, o) => t + orderCost(o.side === "buy", o.sizeE6, o.priceE6, r.mark[o.market], makerFeePpm), 0n);
+}
+
+/** Positions plus resting orders on their worse side, at the effective leverage, plus `restingCostE6`. */
+export function initialMargin(ps: RawPosition[], r: Risk, restingCostE6 = 0n) {
   return ps.reduce((im, p, i) => {
     const worst = max(abs(p.base + p.openBids), abs(p.base - p.openAsks));
     return im + (worst * r.mark[i]) / E6 / positionLeverage(p, r.maxLeverage[i]);
-  }, 0n);
+  }, restingCostE6);
 }
 export function maintenanceMargin(ps: RawPosition[], r: Risk) {
   return ps.reduce((mm, p, i) => mm + (((abs(p.base) * r.mark[i]) / E6) * BigInt(r.mmrPpm[i])) / PPM, 0n);
 }
-export function positionNotional(ps: RawPosition[], r: Risk) {
+function positionNotional(ps: RawPosition[], r: Risk) {
   return ps.reduce((n, p, i) => n + (abs(p.base) * r.mark[i]) / E6, 0n);
 }
 /** Hyperliquid's transfer rule: an account keeps max(initial margin, 10% of position value). */
-export function transferMargin(ps: RawPosition[], r: Risk) {
-  return max(initialMargin(ps, r), positionNotional(ps, r) / 10n);
+export function transferMargin(ps: RawPosition[], r: Risk, restingCostE6 = 0n) {
+  return max(initialMargin(ps, r, restingCostE6), positionNotional(ps, r) / 10n);
 }
 
-export function accountHealth(collateral: bigint, ps: RawPosition[], r: Risk) {
+export function accountHealth(collateral: bigint, ps: RawPosition[], r: Risk, restingCostE6 = 0n) {
   const funding = ps.reduce((f, p, i) => f + pendingFunding(p, r.cumFunding[i]), 0n);
   const eq = equity(collateral, ps, r);
-  const im = initialMargin(ps, r);
+  const im = initialMargin(ps, r, restingCostE6);
   const mm = maintenanceMargin(ps, r);
-  const withdrawable = max(0n, min(collateral - funding, eq - transferMargin(ps, r)));
+  const withdrawable = max(0n, min(collateral - funding, eq - transferMargin(ps, r, restingCostE6)));
   return {
     equity: eq,
     initialMargin: im,
@@ -193,6 +215,14 @@ export function liquidationPrice(collateral: bigint, ps: RawPosition[], r: Risk,
   // eq + base·(x − mark) = mmOther + |base|·x·mmr
   const x = (mmOther - eq + base * mark) / (base - Math.abs(base) * mmr);
   return Number.isFinite(x) && x > 0 ? x : null;
+}
+
+/**
+ * Whether a trigger fires at `markE6`, as the program decides. A sell trigger closes a long: take
+ * profit at or above the trigger price, stop loss at or below. Reversed for buy triggers.
+ */
+export function triggerFires(side: "buy" | "sell", kind: "tp" | "sl", triggerPriceE6: bigint, markE6: bigint) {
+  return (side === "sell") === (kind === "tp") ? markE6 >= triggerPriceE6 : markE6 <= triggerPriceE6;
 }
 
 export type Level = { priceE6: bigint; sizeE6: bigint };

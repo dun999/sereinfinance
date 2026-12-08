@@ -1,0 +1,6 @@
+{
+  "GHSA-3gc7-fjrx-p6mg": "bigint-buffer via @solana/spl-token: no patched release. Reached only through buffer-layout-utils decoding fixed 8-byte u64 fields from RPC account data; the native binding the advisory concerns is not built, so the pure-JS path runs.",
+  "GHSA-528h-pc64-c93x": "stream-json 1.x via jayson: fix is a two-major bump jayson does not support. web3.js loads only jayson/lib/client/browser, which never imports stream-json.",
+  "GHSA-hqr4-qq8f-hg3x": "stream-json 1.x via jayson: same path as GHSA-528h-pc64-c93x, not loaded by the web3.js RPC client.",
+  "GHSA-mjw6-4jj6-33hc": "stream-json 1.x via jayson: same path as GHSA-528h-pc64-c93x, not loaded by the web3.js RPC client."
+}

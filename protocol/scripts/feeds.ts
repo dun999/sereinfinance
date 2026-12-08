@@ -1,8 +1,8 @@
 import { clusterApiUrl, Connection } from "@solana/web3.js";
-import { MARKETS, PYTH_RECEIVER } from "../sdk/src";
+import { MARKETS, PYTH_RECEIVER, PYTH_RECEIVER_PRO } from "@serein/protocol";
 
 // Free, keyless sources only.
-// Prices: Pyth's sponsored price accounts (Pyth Pro feeds, shard 0), owned by the Pyth Solana
+// Prices: Pyth's standard sponsored price accounts (push oracle, shard 0), owned by the Pyth Solana
 // Receiver and kept fresh by Pyth on devnet and mainnet. The program reads them directly; the keeper
 // reads the same accounts to centre its quotes.
 // Yields: Kamino's public API for Kamino USDC, DefiLlama's public yields API for Ethena sUSDe and
@@ -26,7 +26,7 @@ function toE6(mantissa: bigint, expo: number) {
 export async function pythPrices(): Promise<(Observation | null)[]> {
   const infos = await pythRpc.getMultipleAccountsInfo(MARKETS.map((m) => m.pythAccount));
   return infos.map((info, i) => {
-    if (!info || !info.owner.equals(PYTH_RECEIVER)) return null;
+    if (!info || !(info.owner.equals(PYTH_RECEIVER) || info.owner.equals(PYTH_RECEIVER_PRO))) return null;
     const d = info.data;
     // PriceUpdateV2: discriminator, write authority, verification level, PriceFeedMessage.
     if (d[40] !== 1) return null; // full Wormhole verification only

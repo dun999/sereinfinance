@@ -24,14 +24,14 @@ const CHART: Record<string, { pool: string; pair: string }> = {
   "BTC-PERP": { pool: "HxA6SKW5qA4o12fjVgTpXdq2YnZ5Zv1s7SB4FFomsyLM", pair: "cbBTC / USDC" },
   "ETH-PERP": { pool: "A59MtPWamLSFb4o6fLWprNAsmJbMSxQ3yKBoZcsXDCmk", pair: "WETH / USDC" },
 };
-export const TIMEFRAMES = { "5m": ["minute", 5], "15m": ["minute", 15], "1h": ["hour", 1], "4h": ["hour", 4], "1D": ["day", 1] } as const;
+const TIMEFRAMES = { "5m": ["minute", 5], "15m": ["minute", 15], "1h": ["hour", 1], "4h": ["hour", 4], "1D": ["day", 1] } as const;
 export type Timeframe = keyof typeof TIMEFRAMES;
 export type Candle = { time: UTCTimestamp; open: number; high: number; low: number; close: number; volume?: number };
 
 const cache = new Map<string, { at: number; candles: Candle[] }>();
 const TTL = 60_000;
 
-export async function loadCandles(symbol: string, tf: Timeframe, force = false): Promise<Candle[]> {
+async function loadCandles(symbol: string, tf: Timeframe, force = false): Promise<Candle[]> {
   const src = CHART[symbol];
   if (!src) return [];
   const key = `${symbol}:${tf}`;
@@ -51,7 +51,7 @@ export async function loadCandles(symbol: string, tf: Timeframe, force = false):
   return candles;
 }
 
-export const chartPair = (symbol: string) => CHART[symbol]?.pair ?? symbol;
+const chartPair = (symbol: string) => CHART[symbol]?.pair ?? symbol;
 
 /** Change over the last 24 hours, from whatever candles are loaded. */
 export function change24h(candles: Candle[]) {

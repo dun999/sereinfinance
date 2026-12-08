@@ -1,7 +1,5 @@
 // Base-unit (6-decimal) helpers for the app. Amounts stay bigint until display.
-export const DEC = 1_000_000n;
-
-export const toNum = (v: bigint, d = 6) => Number(v) / 10 ** d;
+const toNum = (v: bigint, d = 6) => Number(v) / 10 ** d;
 
 export function usdc(v: bigint | number, digits = 2) {
   const n = typeof v === "bigint" ? toNum(v) : v;
@@ -28,7 +26,6 @@ export const fromUnits = (v: bigint, decimals = 6) => {
   return f ? `${w}.${f}` : w;
 };
 
-export const price = (e6: bigint) => usdc(e6, toNum(e6) >= 1000 ? 2 : toNum(e6) >= 1 ? 2 : 4);
 export const pctPpm = (ppm: number, d = 2) => (ppm / 10_000).toFixed(d) + "%";
 export const short = (k: { toBase58(): string } | string) => {
   const s = typeof k === "string" ? k : k.toBase58();

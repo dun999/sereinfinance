@@ -1,0 +1,9 @@
+# cargo mutants, run from protocol/ (CI: .github/workflows/deep-checks.yml).
+# Only the pure arithmetic is mutated. The LiteSVM suites load a prebuilt SBF binary, so a source
+# mutant would not reach them; the unit tests and the SDK math vectors are what can catch it.
+examine_globs = ["programs/serein/src/math.rs", "programs/serein/src/vault.rs"]
+# Applies to the build step too, so the LiteSVM suites (which embed the .so) are not compiled.
+additional_cargo_args = ["--lib", "--test", "math_vectors"]
+# Equivalent: an input that lands exactly on WAD/4 gets one more halving and one more squaring,
+# which yields the same output for every such input (x = WAD/4 * 2^k, checked exhaustively).
+exclude_re = ["replace > with >= in exp_neg_wad"]

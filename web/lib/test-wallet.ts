@@ -6,7 +6,7 @@ import { BaseSignerWalletAdapter, WalletNotConnectedError, WalletReadyState, isV
 import { Keypair, type Transaction, type VersionedTransaction } from "@solana/web3.js";
 
 const KEY = "serein-test-wallet";
-export const TestWalletName = "Test wallet (dev only)" as WalletName<"Test wallet (dev only)">;
+const TestWalletName = "Test wallet (dev only)" as WalletName<"Test wallet (dev only)">;
 const ICON =
   "data:image/svg+xml;utf8," +
   encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#111113"/><path d="M9 11h14v10H9z" fill="none" stroke="#fff" stroke-width="2"/><circle cx="20" cy="16" r="1.6" fill="#fff"/></svg>');

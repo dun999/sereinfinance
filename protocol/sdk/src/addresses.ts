@@ -3,8 +3,10 @@ import idl from "./idl/serein.json";
 
 export const PROGRAM_ID = new PublicKey(idl.address);
 export const USDC_DECIMALS = 6;
-/** Pyth Solana Receiver: owner of the sponsored price accounts the program reads. */
-export const PYTH_RECEIVER = new PublicKey("rec2HHDDnjLfj4kE7VyEtFA1HPGQLK33259532cRyHp");
+/** Owner of Pyth's standard sponsored price feed accounts, which Pyth keeps fresh on devnet and mainnet. */
+export const PYTH_RECEIVER = new PublicKey("rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ");
+/** Owner of Pyth's "Pro-compatible" accounts. The program accepts both owners. */
+export const PYTH_RECEIVER_PRO = new PublicKey("rec2HHDDnjLfj4kE7VyEtFA1HPGQLK33259532cRyHp");
 
 export type MarketSymbol = "SOL-PERP" | "BTC-PERP" | "ETH-PERP";
 export type MarketSpec = {
@@ -25,7 +27,7 @@ export const MARKETS: MarketSpec[] = [
     index: 0,
     symbol: "SOL-PERP",
     base: "SOL",
-    pythAccount: new PublicKey("7AviUf9nL62mcxNbQGKm4nKDQnPjswo6c5MX4D57HmyE"),
+    pythAccount: new PublicKey("7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE"),
     feedId: "ef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d",
     tickE6: 1_000n,
     lotE6: 10_000n,
@@ -37,7 +39,7 @@ export const MARKETS: MarketSpec[] = [
     index: 1,
     symbol: "BTC-PERP",
     base: "BTC",
-    pythAccount: new PublicKey("APgzQGGdv2qCgBkX6aHVkrGePtBVDDg68GiqaM7rmtf5"),
+    pythAccount: new PublicKey("4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo"),
     feedId: "e62df6c8b4a85fe1a67db44dc12de5db330f7ac66b72dc658afedf0f4a415b43",
     tickE6: 100_000n,
     lotE6: 10n,
@@ -49,7 +51,7 @@ export const MARKETS: MarketSpec[] = [
     index: 2,
     symbol: "ETH-PERP",
     base: "ETH",
-    pythAccount: new PublicKey("7odryi4WfoMFHtv2eubdMgP1pqQMmdiXSK1N2tqZ2nRH"),
+    pythAccount: new PublicKey("42amVS4KgzR9rA28tkVYqVXjq9Qa8dcZQMbH5EYFX6XC"),
     feedId: "ff61491a931112ddf1bd8147cd1b641375f79f5825126d665480874634fd0ace",
     tickE6: 10_000n,
     lotE6: 100n,

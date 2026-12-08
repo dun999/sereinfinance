@@ -1,0 +1,9 @@
+{
+  "program": "8z3oPgzDjcKxn861FDW9pbb7a8PeHKHhjnJxixEDDdkc",
+  "cluster": "devnet",
+  "sha256": "d512b40508d9dad383e06aee54916796a4a137c8f429da6bb6da9a59ae2f55a1",
+  "bytes": 742096,
+  "deployedSlot": 530709280,
+  "toolchain": "cargo-build-sbf 4.1.0, platform tools v1.57, rustc 1.99.0",
+  "verify": "Build with protocol/scripts/test.sh (same toolchain), then protocol/scripts/verify-deploy.sh"
+}

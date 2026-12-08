@@ -1,6 +1,6 @@
 "use client";
 
-import { MARKETS, MAX_HORIZON_MONTHS, horizonFor, monthsToRepay, quote, type MarketView } from "@/lib/protocol";
+import { MARKETS, MAX_HORIZON_MONTHS, drawFromBudget, horizonFor, monthsToRepay, quote, type MarketView } from "@serein/protocol";
 import { useApp } from "./state";
 
 const n6 = (e6: bigint) => Number(e6) / 1e6;
@@ -42,8 +42,7 @@ export function useDerived() {
   const drawable = (() => {
     if (basis === 0n) return { budget: 0n, byBudget: 0n, max: 0n };
     const q = quote(basis, MAX_HORIZON_MONTHS, qp);
-    const left = q.riskBudget - debt;
-    const byBudget = left > 0n ? (left * 1_000_000n) / (1_000_000n + premiumPpm) : 0n;
+    const byBudget = drawFromBudget(q.riskBudget, debt, qp.premiumPpm);
     return { budget: q.riskBudget, byBudget, max: byBudget < lpCash ? byBudget : lpCash };
   })();
   /** Shortest payback window (months) that covers a new draw; an open window can only be extended. */

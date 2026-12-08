@@ -1,0 +1,79 @@
+name: Repository checks
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  js:
+    name: TypeScript, web and model
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: python3 -B -m unittest discover -s model
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run knip
+      - run: npm test
+      - run: npm run build
+      - run: npm run audit:npm
+
+  program:
+    name: Program
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: protocol
+    env:
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      # rust-toolchain.toml pins the compiler; rustup installs it on first use.
+      - run: rustup show active-toolchain
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: protocol
+          cache-bin: false
+      # Anchor CLI, the SBF builder and its platform tools, keyed on their pinned versions.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/anchor
+            ~/.cargo/bin/cargo-build-sbf
+            ~/.cache/solana
+          key: solana-tools-${{ runner.os }}-anchor-1.2.0-build-sbf-4.1.0-platform-v1.57
+      - run: command -v anchor || cargo install --locked anchor-cli --version 1.2.0
+      - run: command -v cargo-build-sbf || cargo install --locked cargo-build-sbf --version 4.1.0
+      - run: cargo fmt --check
+      # The LiteSVM suites embed target/deploy/serein.so, so build it before linting tests.
+      - run: cargo build-sbf --manifest-path programs/serein/Cargo.toml --tools-version v1.57 --arch v3
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      # Phoenix tests need program binaries dumped from mainnet; lint the feature's program code.
+      - run: cargo clippy --locked --features phoenix -- -D warnings
+      # Includes the stateful simulation, which also writes target/litesvm-state.json.
+      - run: scripts/test.sh
+      - run: npm ci
+        working-directory: .
+      - name: Invariants over the simulation's final state, checked by the TypeScript SDK
+        run: npx tsx scripts/invariants.ts --state target/litesvm-state.json
+      - run: ../scripts/check-idl.sh
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          manifest-path: protocol/Cargo.toml
+          command: check advisories

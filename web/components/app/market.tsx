@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNod
 import {
   MARKETS,
   liquidationPrice,
+  orderCost,
   roundToLot,
   roundToTick,
   simulateMarketFill,
@@ -13,7 +14,7 @@ import {
   type OrderInput,
   type OrderView,
   type RawPosition,
-} from "@/lib/protocol";
+} from "@serein/protocol";
 import { fromUnits, parseAmount, signedUsdc, usdc } from "@/lib/fmt";
 import { explorer } from "@/lib/app-config";
 import { ArrowSquareOut, CaretDown, SolanaLogo, TokenIcon } from "../icons";
@@ -120,7 +121,7 @@ function group(levels: BookLevel[], g: bigint, bids: boolean) {
   return out;
 }
 
-function Book({ mi, book, m, mine, onPrice }: { mi: number; book?: BookView; m?: MarketView; mine: Set<string>; onPrice: (p: bigint) => void }) {
+function Book({ mi, book, mine, onPrice }: { mi: number; book?: BookView; mine: Set<string>; onPrice: (p: bigint) => void }) {
   const [tab, setTab] = useState<"book" | "trades">("book");
   const [gi, setGi] = useState(0);
   const [usd, setUsd] = useState(false);
@@ -242,9 +243,12 @@ function Ticket({ mi, book, m, pick }: { mi: number; book?: BookView; m?: Market
   const closing = (buy && position < 0n) || (!buy && position > 0n) ? abs(position) : 0n;
   const free = perp?.freeMarginE6 ?? 0n;
   const maxSize = ref > 0n ? roundToLot((free * BigInt(lev) * E6) / ref + closing, spec.lotE6) : 0n;
-  const marginReq = notional / BigInt(lev);
   const takerFee = protocol?.config.takerFeePpm ?? 450, makerFee = protocol?.config.makerFeePpm ?? 150;
   const fee = (notional * BigInt(type === "market" ? takerFee : makerFee)) / 1_000_000n;
+  // A resting limit order also reserves its maker fee and any distance past the mark, as the program does.
+  const reserve = type === "limit" && m && sizeE6 > 0n && ref > 0n ? orderCost(buy, sizeE6, ref, m.markPriceE6, makerFee) : 0n;
+  const marginReq = notional / BigInt(lev) + reserve;
+  const minOrder = protocol?.config.minOrderNotionalE6 ?? 10n * E6;
   const levels = buy ? book?.asks ?? [] : book?.bids ?? [];
   const sim = type === "market" && sizeE6 > 0n ? simulateMarketFill(levels, sizeE6, undefined, buy) : null;
   const fillPx = sim && sim.filledE6 > 0n ? sim.avgPriceE6 : ref;
@@ -274,7 +278,7 @@ function Ticket({ mi, book, m, pick }: { mi: number; book?: BookView; m?: Market
     : !fresh ? "Waiting for a fresh Pyth price."
     : type === "limit" && !limitPx ? "Enter a price."
     : sizeE6 === 0n ? "Enter a size."
-    : !reduce && notional < 10n * E6 ? "Minimum order is $10."
+    : !reduce && notional < minOrder ? `Minimum order is ${usdc(minOrder)}.`
     : reduce && closing === 0n ? "Nothing to reduce on this side."
     : !reduce && closing === 0n && marginReq > free ? "Not enough free margin."
     : tpBad ? "Take profit must be beyond the entry." : slBad ? "Stop loss must be on the losing side of the entry."
@@ -628,7 +632,7 @@ export function MarketPanel() {
       <section className="term-chart t-chart" aria-label={`${MARKETS[mi].symbol} chart`}>
         <PriceChart symbol={MARKETS[mi].symbol} lines={lines} onCandles={setCandles} />
       </section>
-      <div className="t-book"><Book mi={mi} book={book} m={m} mine={mine} onPrice={(price) => setPick({ price, n: Date.now() })} /></div>
+      <div className="t-book"><Book mi={mi} book={book} mine={mine} onPrice={(price) => setPick({ price, n: Date.now() })} /></div>
       <div className="t-bottom"><ActivityTabs setMi={setMi} /></div>
       <aside className="t-side">
         <Ticket mi={mi} book={book} m={m} pick={pick} />

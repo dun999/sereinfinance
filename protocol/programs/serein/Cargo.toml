@@ -37,6 +37,7 @@ solana-transaction = "4.1.5"
 solana-signer = "3.0.0"
 solana-keypair = "3.0.1"
 solana-account = "4.3.2"
+proptest = { version = "1", default-features = false, features = ["std"] }
 
 [lints.rust]
-unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("solana"))'] }
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("solana"))', 'cfg(kani)'] }

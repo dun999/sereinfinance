@@ -1,0 +1,39 @@
+{
+  "name": "serein",
+  "private": true,
+  "workspaces": [
+    "protocol/sdk",
+    "protocol",
+    "web"
+  ],
+  "engines": {
+    "node": ">=22 <23"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit -p protocol && npm exec -w web -- next typegen && tsc --noEmit -p web",
+    "knip": "knip",
+    "test": "node --test protocol/tests/*.test.cjs && tsx --test protocol/sdk/test/*.test.ts && tsx --tsconfig web/tsconfig.json --test web/tests/*.test.ts",
+    "build": "npm run build -w web",
+    "audit:npm": "node scripts/npm-audit.mjs",
+    "check": "npm run lint && npm run typecheck && npm run knip && npm test"
+  },
+  "overrides": {
+    "jayson": {
+      "uuid": "^11.1.1"
+    },
+    "@anchor-lang/core": {
+      "toml": "^5.0.1"
+    }
+  },
+  "devDependencies": {
+    "@next/eslint-plugin-next": "^16.5.1",
+    "eslint": "^10.16.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.0",
+    "knip": "^6.53.0",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.75.0"
+  }
+}

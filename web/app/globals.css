@@ -255,8 +255,6 @@ h3 { font-size: 1.35rem; line-height: 1.15; letter-spacing: -0.025em; }
 .pos-l { padding: 26px; display: grid; gap: 18px; align-content: start; border-right: 1px solid var(--g-line); }
 .pos-asset { display: flex; align-items: center; gap: 12px; }
 .asset-ic { width: 44px; height: 44px; border-radius: 12px; background: #fff; display: grid; place-items: center; flex: none; }
-.asset-ic.idx { background: var(--ink); color: var(--on-ink); font-family: var(--display); font-weight: 600; font-size: 0.82rem; letter-spacing: -0.02em; border: 1px solid var(--g-line); position: relative; overflow: hidden; }
-.asset-ic.idx::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--chroma); }
 .pos-asset b { display: block; color: #fff; font-size: 1.05rem; font-weight: 600; letter-spacing: -0.01em; }
 .pos-asset span { font-size: 0.82rem; color: var(--g-text); }
 .side-tag { margin-left: auto; font-family: var(--mono); font-size: 0.72rem; letter-spacing: 0.04em; text-transform: uppercase; padding: 4px 9px; border-radius: 999px; }
@@ -422,7 +420,6 @@ h3 { font-size: 1.35rem; line-height: 1.15; letter-spacing: -0.025em; }
 .stack { display: flex; flex: none; }
 .stack-i { width: 30px; height: 30px; border-radius: 50%; background: var(--surface); border: 1px solid var(--line-2); display: grid; place-items: center; }
 .stack-i + .stack-i { margin-left: -9px; }
-.stack-i .asset-ic.idx { width: 100% !important; height: 100% !important; border-radius: 50%; font-size: 0.52rem; border: 0; }
 .mini-ic { width: 26px; height: 26px; border-radius: 8px; background: var(--bg); border: 1px solid var(--line); display: grid; place-items: center; flex: none; overflow: hidden; }
 .mini-ic .asset-ic.idx { width: 100% !important; height: 100% !important; border-radius: 0; font-size: 0.56rem; border: 0; }
 .muted { color: var(--muted); font-weight: 400; }

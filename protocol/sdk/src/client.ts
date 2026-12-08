@@ -1,9 +1,10 @@
-import { AnchorProvider, BN, EventParser, Program } from "@anchor-lang/core";
+import { AnchorProvider, BN, EventParser, Program, type IdlAccounts, type IdlEvents, type IdlTypes } from "@anchor-lang/core";
 import {
   ComputeBudgetProgram,
   PublicKey,
   SystemProgram,
   type AccountInfo,
+  type AccountMeta,
   type Connection,
   type TransactionInstruction,
 } from "@solana/web3.js";
@@ -32,6 +33,7 @@ import {
   pendingFunding,
   positionLeverage,
   quote,
+  restingCost,
   roundToTick,
   upnl,
   type RawPosition,
@@ -50,15 +52,35 @@ type Big<T> = T extends BN
         ? { [K in keyof T]: Big<T[K]> }
         : T;
 
-export const BUY = 0;
-export const SELL = 1;
 export type Side = "buy" | "sell";
 export type Tif = "gtc" | "ioc" | "alo";
-const TIF = { gtc: 0, ioc: 1, alo: 2 } as const;
+export type TriggerKind = "tp" | "sl";
+
+type Accounts = IdlAccounts<Serein>;
+type Types = IdlTypes<Serein>;
+type Methods = Program<Serein>["methods"];
+type IxName = keyof Methods & string;
+
+// Anchor encodes unit enums as single-key objects. Variant order matches the program's byte values.
+const SIDE = { buy: { buy: {} }, sell: { sell: {} } } as const satisfies Record<Side, Types["side"]>;
+const TIF = { gtc: { gtc: {} }, ioc: { ioc: {} }, alo: { alo: {} } } as const satisfies Record<Tif, Types["tif"]>;
+const KIND = { tp: { takeProfit: {} }, sl: { stopLoss: {} } } as const satisfies Record<TriggerKind, Types["triggerKind"]>;
+const sideOf = (s: Types["side"]): Side => ("buy" in s ? "buy" : "sell");
+const kindOf = (k: Types["triggerKind"]): TriggerKind => ("takeProfit" in k ? "tp" : "sl");
+/** Zero-copy order book and fill log keep the side as a raw byte. */
+const BUY_BYTE = 0;
+
+/** Program limits published in the IDL. */
+function constant(name: string): number {
+  const c = (idl as { constants: { name: string; value: string }[] }).constants.find((x) => x.name === name);
+  if (!c) throw new Error("Missing IDL constant " + name);
+  return Number(c.value);
+}
+const BOOK_DEPTH = constant("BOOK_DEPTH");
+const FILL_LOG = constant("FILL_LOG");
 const YEAR = 31_557_600n;
+/** Client choice bounded by transaction size, not a program limit. */
 const MAX_MAKERS = 10;
-const BOOK_DEPTH = 48;
-const FILL_LOG = 24;
 
 // ---------- views ----------
 
@@ -371,7 +393,7 @@ function decodeBook(market: number, data: Buffer): BookView {
       priceE6: u64(o + 64),
       sizeE6: u64(o + 72),
       ts: i64(o + 80),
-      takerSide: data[o + 88] === BUY ? "buy" : "sell",
+      takerSide: data[o + 88] === BUY_BYTE ? "buy" : "sell",
     });
   }
   return { market, seq: u64(40), bids: levels("buy"), asks: levels("sell"), orders, fills };
@@ -433,6 +455,7 @@ function resolve(name: string, at: At): PublicKey {
   if (name.startsWith("market")) return pda.market(n("market"));
   if (name.startsWith("book")) return pda.book(n("book"));
   if (name.startsWith("pyth")) return MARKETS[n("pyth")].pythAccount;
+  if (name === "oracle") return MARKETS[at.market ?? 0].pythAccount;
   throw new Error("Unknown account " + name);
 }
 
@@ -450,9 +473,9 @@ export class SereinClient {
     this.events = new EventParser(PROGRAM_ID, this.program.coder);
   }
 
-  private decode<T>(name: string, info: Info): Big<T> {
+  private decode<N extends keyof Accounts & string>(name: N, info: Info): Big<Accounts[N]> {
     if (!info || !info.owner.equals(PROGRAM_ID)) throw new Error("Missing Serein account: " + name);
-    return big(this.program.coder.accounts.decode<T>(name, info.data));
+    return big(this.program.coder.accounts.decode<Accounts[N]>(name, info.data));
   }
 
   // ---------- reads ----------
@@ -479,7 +502,7 @@ export class SereinClient {
     const sleeveInfos = infos.slice(8, 11);
     const marketInfos = infos.slice(11, 14);
 
-    const c = this.decode<any>("config", configInfo);
+    const c = this.decode("config", configInfo);
     const config: ConfigView = {
       admin: c.admin,
       keeper: c.keeper,
@@ -501,8 +524,8 @@ export class SereinClient {
       minOrderNotionalE6: c.ex.minOrderNotional,
       triggerSlippagePpm: c.ex.triggerSlippagePpm,
     };
-    const pool = this.decode<any>("pool", poolInfo) as PoolView;
-    const markets = marketInfos.map((info, i) => this.marketView(i, this.decode<any>("market", info), config));
+    const { bump: _bump, ...pool } = this.decode("pool", poolInfo) satisfies PoolView & { bump: number };
+    const markets = marketInfos.map((info, i) => this.marketView(i, this.decode("market", info), config));
     const risk: Risk = {
       mark: markets.map((m) => m.markPriceE6),
       mmrPpm: markets.map((m) => m.mmrPpm),
@@ -510,7 +533,7 @@ export class SereinClient {
       cumFunding: markets.map((m) => m.cumFunding),
     };
     const strategy = this.strategyView(
-      this.decode<any>("strategy", strategyInfo),
+      this.decode("strategy", strategyInfo),
       sleeveInfos.map((info, i) => balance(pda.sleeveVault(i), info)),
       config.timeScale,
       now,
@@ -518,7 +541,7 @@ export class SereinClient {
     const lpCash = balance(pda.lpVault(), lpInfo);
     const lpSupply = lpMintInfo ? lpMintInfo.data.readBigUInt64LE(36) : 0n;
     const liqAccount = liqInfo
-      ? this.perpView(pda.liquidity(), this.decode<any>("perpAccount", liqInfo), risk, markets)
+      ? this.perpView(pda.liquidity(), this.decode("perpAccount", liqInfo), risk, markets, config)
       : null;
     const liqEquity = liqAccount && liqAccount.equityE6 > 0n ? liqAccount.equityE6 : 0n;
     const nav = lpCash + pool.creditPrincipalOutstanding + liqEquity;
@@ -548,7 +571,7 @@ export class SereinClient {
     };
   }
 
-  private marketView(i: number, m: any, c: ConfigView): MarketView {
+  private marketView(i: number, m: Big<Accounts["market"]>, c: ConfigView): MarketView {
     const avg = m.premiumSamples > 0 ? m.premiumSum / BigInt(m.premiumSamples) : 0n;
     return {
       index: i,
@@ -590,7 +613,7 @@ export class SereinClient {
     };
   }
 
-  private strategyView(s: any, vaults: bigint[], timeScale: number, now: number): StrategyView {
+  private strategyView(s: Big<Accounts["strategy"]>, vaults: bigint[], timeScale: number, now: number): StrategyView {
     const dt = BigInt(Math.max(0, now - Number(s.lastAccrual))) * BigInt(timeScale);
     const sleeves: SleeveView[] = SLEEVES.map((spec, i) => {
       const sl = s.sleeves[i];
@@ -625,8 +648,19 @@ export class SereinClient {
     };
   }
 
-  perpView(address: PublicKey, p: any, r: Risk, markets: MarketView[]): PerpAccountView {
-    const raw: RawPosition[] = p.positions.map((x: any) => ({
+  /**
+   * Account health. Pass the order books to include the program's resting-order reservation
+   * (adverse distance to mark plus maker fee) in initial margin; without them it is left out.
+   */
+  perpView(
+    address: PublicKey,
+    p: Big<Accounts["perpAccount"]>,
+    r: Risk,
+    markets: MarketView[],
+    config: ConfigView,
+    books?: BookView[],
+  ): PerpAccountView {
+    const raw: RawPosition[] = p.positions.map((x) => ({
       base: x.base,
       entryQuote: x.entryQuote,
       fundingSnapshot: x.fundingSnapshot,
@@ -634,7 +668,8 @@ export class SereinClient {
       openBids: x.openBids,
       openAsks: x.openAsks,
     }));
-    const h = accountHealth(p.collateral, raw, r);
+    const resting = books ? restingCost(books.flatMap((b) => b.orders).filter((o) => o.owner.equals(address)), r, config.makerFeePpm) : 0n;
+    const h = accountHealth(p.collateral, raw, r, resting);
     const positions: PositionView[] = raw.flatMap((x, i) => {
       if (x.base === 0n) return [];
       const size = x.base < 0n ? -x.base : x.base;
@@ -663,15 +698,15 @@ export class SereinClient {
         } satisfies PositionView,
       ];
     });
-    const triggers: TriggerView[] = p.triggers.flatMap((t: any, slot: number) =>
+    const triggers: TriggerView[] = p.triggers.flatMap((t, slot) =>
       t.active
         ? [
             {
               slot,
               market: t.market,
               symbol: MARKETS[t.market].symbol,
-              kind: t.kind === 0 ? "tp" : "sl",
-              side: t.side === BUY ? "buy" : "sell",
+              kind: kindOf(t.kind),
+              side: sideOf(t.side),
               triggerPriceE6: t.triggerPrice,
               sizeE6: t.size,
               limitPriceE6: t.limitPrice > 0n ? t.limitPrice : null,
@@ -715,7 +750,8 @@ export class SereinClient {
     });
   }
 
-  async fetchUser(owner: PublicKey, protocol: ProtocolState): Promise<UserState> {
+  /** Pass the books to include resting-order reservations in the account's margin figures. */
+  async fetchUser(owner: PublicKey, protocol: ProtocolState, books?: BookView[]): Promise<UserState> {
     const usdc = ata(pda.usdcMint(), owner),
       lp = ata(pda.lpMint(), owner),
       perpKey = pda.perp(owner);
@@ -727,7 +763,7 @@ export class SereinClient {
     ]);
     let credit: CreditView | null = null;
     if (user) {
-      const u = this.decode<any>("userAccount", user);
+      const u = this.decode("userAccount", user);
       const value = (u.shares * protocol.strategy.sharePriceWad) / WAD;
       credit = {
         principalBasisE6: u.principalBasis,
@@ -748,7 +784,7 @@ export class SereinClient {
     return {
       credit,
       perp: perp
-        ? this.perpView(perpKey, this.decode<any>("perpAccount", perp), protocol.risk, protocol.markets)
+        ? this.perpView(perpKey, this.decode("perpAccount", perp), protocol.risk, protocol.markets, protocol.config, books)
         : null,
       usdcBalance: balance(usdc, usdcInfo),
       lpBalance: balance(lp, lpInfo),
@@ -801,10 +837,10 @@ export class SereinClient {
     const fills: AccountFill[] = [];
     for (const e of this.events.parseLogs(logs)) {
       if (e.name !== "fillEvent") continue;
-      const d = big(e.data) as any;
+      const d = big(e.data as IdlEvents<Serein>["fillEvent"]);
       const maker = d.maker.equals(perp);
       if (!maker && !d.taker.equals(perp)) continue;
-      const takerSide: Side = d.takerSide === BUY ? "buy" : "sell";
+      const takerSide = sideOf(d.takerSide);
       fills.push({
         signature,
         market: d.market,
@@ -825,15 +861,22 @@ export class SereinClient {
 
   // ---------- instruction building ----------
 
-  async ix(name: string, args: unknown[], at: At, extra: PublicKey[] = []) {
-    const def = (idl as any).instructions.find((i: any) => i.name === snake(name));
+  /**
+   * Build one instruction. The name and arguments are checked against the IDL types; named accounts
+   * are resolved from `at`; `extra` becomes the remaining accounts in order.
+   */
+  async ix<N extends IxName>(name: N, args: Parameters<Methods[N]>, at: At, extra: AccountMeta[] = []) {
+    const def = (idl as { instructions: { name: string; accounts: { name: string }[] }[] }).instructions.find(
+      (i) => i.name === snake(name),
+    );
     if (!def) throw new Error("Unknown instruction " + name);
-    const accounts = Object.fromEntries(def.accounts.map((a: any) => [camel(a.name), resolve(a.name, at)]));
-    return (this.program.methods as any)
-      [name](...args)
-      .accountsStrict(accounts)
-      .remainingAccounts(extra.map((pubkey) => ({ pubkey, isSigner: false, isWritable: true })))
-      .instruction() as Promise<TransactionInstruction>;
+    const accounts = Object.fromEntries(def.accounts.map((a) => [camel(a.name), resolve(a.name, at)]));
+    const method = this.program.methods[name] as (...a: Parameters<Methods[N]>) => {
+      accountsStrict(accounts: Record<string, PublicKey>): {
+        remainingAccounts(metas: AccountMeta[]): { instruction(): Promise<TransactionInstruction> };
+      };
+    };
+    return method(...args).accountsStrict(accounts).remainingAccounts(extra).instruction();
   }
   private async atas(owner: PublicKey, mints: PublicKey[]) {
     const keys = mints.map((m) => ata(m, owner));
@@ -841,6 +884,22 @@ export class SereinClient {
     return mints.flatMap((mint, i) =>
       infos[i] ? [] : [createAssociatedTokenAccountIdempotentInstruction(owner, keys[i], owner, mint)],
     );
+  }
+  /**
+   * Remaining accounts that lead every margin-checked instruction: the order book of each market
+   * where `perp` has resting orders, in market order, read-only, except `exclude` (the
+   * instruction's own named book). The program reads exactly these to reserve those orders, so the
+   * account is read fresh; if its orders change before the transaction lands, it fails and can be rebuilt.
+   */
+  async restingBooks(perp: PublicKey, exclude?: number): Promise<AccountMeta[]> {
+    const info = await this.connection.getAccountInfo(perp, "confirmed");
+    if (!info) return [];
+    return this.decode("perpAccount", info)
+      .positions.flatMap((p, i) => (i !== exclude && (p.openBids > 0n || p.openAsks > 0n) ? [i] : []))
+      .map((i) => ({ pubkey: pda.book(i), isSigner: false, isWritable: false }));
+  }
+  static writable(keys: PublicKey[]): AccountMeta[] {
+    return keys.map((pubkey) => ({ pubkey, isSigner: false, isWritable: true }));
   }
   static computeBudget(units = 600_000) {
     return ComputeBudgetProgram.setComputeUnitLimit({ units });
@@ -886,10 +945,20 @@ export class SereinClient {
     return [...(await this.openAccountIxs(owner)), await this.ix("perpDeposit", [units(amount)], { signer: owner })];
   }
   async perpWithdrawIxs(owner: PublicKey, amount: bigint) {
-    return [await this.refreshIx(owner), await this.ix("perpWithdraw", [units(amount)], { signer: owner })];
+    return [
+      await this.refreshIx(owner),
+      await this.ix("perpWithdraw", [units(amount)], { signer: owner }, await this.restingBooks(pda.perp(owner))),
+    ];
+  }
+  /** Admin only: point a market at its Pyth account in MARKETS. The program checks owner, verification and feed id. */
+  async setMarketOracleIx(admin: PublicKey, market: number) {
+    return this.ix("setMarketOracle", [market], { signer: admin, market });
   }
   async setLeverageIxs(owner: PublicKey, market: number, leverage: number) {
-    return [await this.refreshIx(owner), await this.ix("setLeverage", [market, leverage], { signer: owner })];
+    return [
+      await this.refreshIx(owner),
+      await this.ix("setLeverage", [market, leverage], { signer: owner }, await this.restingBooks(pda.perp(owner))),
+    ];
   }
   async lpDepositIxs(owner: PublicKey, amount: bigint) {
     return [
@@ -942,14 +1011,14 @@ export class SereinClient {
       input.type === "market"
         ? SereinClient.marketLimit(ctx.market, ctx.book, buy, input.slippageBps)
         : roundToTick(input.priceE6 ?? 0n, ctx.market.tickE6, "nearest");
-    const tif = input.type === "market" ? TIF.ioc : TIF[input.tif ?? "gtc"];
-    const makers = tif === TIF.alo ? [] : SereinClient.makersFor(ctx.book, buy, price, input.sizeE6, perp);
+    const tif: Tif = input.type === "market" ? "ioc" : (input.tif ?? "gtc");
+    const makers = tif === "alo" ? [] : SereinClient.makersFor(ctx.book, buy, price, input.sizeE6, perp);
     const args = {
       market: input.market,
-      side: buy ? BUY : SELL,
+      side: SIDE[input.side],
       price: units(price),
       base: units(input.sizeE6),
-      tif,
+      tif: TIF[tif],
       reduceOnly: input.reduceOnly ?? false,
       clientId: units(input.clientId ?? BigInt(Date.now())),
     };
@@ -957,7 +1026,10 @@ export class SereinClient {
     return [
       SereinClient.computeBudget(),
       await this.refreshIx(signer),
-      await this.ix("placeOrder", [args], { signer, owner, market: input.market, perp }, makers),
+      await this.ix("placeOrder", [args], { signer, owner, market: input.market, perp }, [
+        ...(await this.restingBooks(perp, input.market)),
+        ...SereinClient.writable(makers),
+      ]),
     ];
   }
   /** An entry order with optional take-profit and stop-loss triggers that close it. */
@@ -989,8 +1061,8 @@ export class SereinClient {
       "placeTrigger",
       [
         t.market,
-        t.side === "buy" ? BUY : SELL,
-        t.kind === "tp" ? 0 : 1,
+        SIDE[t.side],
+        KIND[t.kind],
         units(roundToTick(t.triggerPriceE6, m.tickE6)),
         units(t.sizeE6 ?? 0n),
         units(t.limitPriceE6 ? roundToTick(t.limitPriceE6, m.tickE6) : 0n),
@@ -1019,36 +1091,39 @@ export class SereinClient {
   fundYieldReserveIx(owner: PublicKey, sleeve: number, amount: bigint) {
     return this.ix("fundYieldReserve", [sleeve, units(amount)], { signer: owner });
   }
-  allocateLiquidityIx(keeper: PublicKey, amount: bigint, toMarketMaking: boolean) {
-    return this.ix("allocateLiquidity", [units(amount), toMarketMaking], { signer: keeper });
+  async allocateLiquidityIx(keeper: PublicKey, amount: bigint, toMarketMaking: boolean) {
+    const books = toMarketMaking ? [] : await this.restingBooks(pda.liquidity());
+    return this.ix("allocateLiquidity", [units(amount), toMarketMaking], { signer: keeper }, books);
   }
   /** Keeper as delegate of the LP liquidity account: replace all its quotes in one market. */
-  replaceQuotesIx(keeper: PublicKey, market: number, quotes: { side: Side; priceE6: bigint; sizeE6: bigint }[]) {
-    const q = quotes.map((x) => ({ side: x.side === "buy" ? BUY : SELL, price: units(x.priceE6), base: units(x.sizeE6) }));
-    return this.ix("replaceQuotes", [market, q], {
-      signer: keeper,
-      owner: pda.authority(),
-      market,
-      perp: pda.liquidity(),
-    });
+  async replaceQuotesIx(keeper: PublicKey, market: number, quotes: { side: Side; priceE6: bigint; sizeE6: bigint }[]) {
+    const q = quotes.map((x) => ({ side: SIDE[x.side], price: units(x.priceE6), base: units(x.sizeE6) }));
+    return this.ix(
+      "replaceQuotes",
+      [market, q],
+      { signer: keeper, owner: pda.authority(), market, perp: pda.liquidity() },
+      await this.restingBooks(pda.liquidity(), market),
+    );
   }
   liquidateIx(keeper: PublicKey, perp: PublicKey, market: number, makers: PublicKey[]) {
-    return this.ix("liquidate", [market], { signer: keeper, market, perp }, makers);
+    return this.ix("liquidate", [market], { signer: keeper, market, perp }, SereinClient.writable(makers));
   }
   backstopIx(keeper: PublicKey, perp: PublicKey) {
     return this.ix("backstopLiquidate", [], { signer: keeper, perp });
   }
   executeTriggerIx(keeper: PublicKey, perp: PublicKey, market: number, slot: number, makers: PublicKey[]) {
-    return this.ix("executeTrigger", [market, slot], { signer: keeper, market, perp }, makers);
+    return this.ix("executeTrigger", [market, slot], { signer: keeper, market, perp }, SereinClient.writable(makers));
   }
   /** Every trading account (for keeper scans). */
-  async fetchAllPerpAccounts(protocol: ProtocolState) {
-    const disc = (idl as any).accounts.find((a: any) => a.name === "PerpAccount").discriminator as number[];
+  async fetchAllPerpAccounts(protocol: ProtocolState, books?: BookView[]) {
+    const disc = (idl as { accounts: { name: string; discriminator: number[] }[] }).accounts.find(
+      (a) => a.name === "PerpAccount",
+    )!.discriminator;
     const all = await this.connection.getProgramAccounts(PROGRAM_ID, {
       filters: [{ memcmp: { offset: 0, bytes: bs58(Uint8Array.from(disc)) } }],
     });
     return all.map(({ pubkey, account }) =>
-      this.perpView(pubkey, this.decode<any>("perpAccount", account), protocol.risk, protocol.markets),
+      this.perpView(pubkey, this.decode("perpAccount", account), protocol.risk, protocol.markets, protocol.config, books),
     );
   }
 }

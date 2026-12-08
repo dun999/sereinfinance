@@ -1,7 +1,7 @@
 // Idempotent setup: config, vaults, the three markets, the LP liquidity account, LP cash, sleeve
 // reserves and live APYs. Safe to rerun; it only fills what is missing.
 import { BN } from "@anchor-lang/core";
-import { MARKETS, pda } from "../sdk/src";
+import { MARKETS, pda } from "@serein/protocol";
 import { sleeveApysPpm } from "./feeds";
 import { runtime } from "./runtime";
 

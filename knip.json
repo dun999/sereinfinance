@@ -1,0 +1,36 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "workspaces": {
+    ".": {},
+    "protocol/sdk": {
+      "project": [
+        "src/**/*.ts",
+        "test/**/*.ts"
+      ],
+      "ignoreDependencies": [
+        "@types/bn.js"
+      ],
+      "entry": [
+        "test/*.test.ts"
+      ]
+    },
+    "protocol": {
+      "entry": [
+        "scripts/*.ts",
+        "tests/*.cjs"
+      ],
+      "project": [
+        "scripts/**/*.ts",
+        "tests/**/*.cjs"
+      ]
+    },
+    "web": {
+      "entry": [
+        "tests/*.ts"
+      ],
+      "project": [
+        "**/*.{ts,tsx}"
+      ]
+    }
+  }
+}

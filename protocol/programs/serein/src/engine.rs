@@ -23,13 +23,35 @@ impl Risk {
 }
 
 pub fn leverage(p: &PerpPosition, max: u8) -> i128 {
-    i128::from(if p.leverage == 0 { max } else { p.leverage.min(max) }.max(1))
+    i128::from(
+        if p.leverage == 0 {
+            max
+        } else {
+            p.leverage.min(max)
+        }
+        .max(1),
+    )
 }
+/// Whether a trigger fires at `mark`. A sell trigger closes a long: take profit at or above the
+/// trigger price, stop loss at or below. Reversed for buy triggers, which close shorts.
+pub fn trigger_fires(side: Side, kind: TriggerKind, trigger_price: u64, mark: u64) -> bool {
+    if (side == Side::Sell) == (kind == TriggerKind::TakeProfit) {
+        mark >= trigger_price
+    } else {
+        mark <= trigger_price
+    }
+}
+/// Funding the account owes (negative: is owed), rounded up: payers pay the extra unit and
+/// receivers get one less. Settlement uses the same value, so the clearing vault never pays
+/// out more funding than it collected.
 pub fn pending_funding(p: &PerpPosition, cum: i128) -> i128 {
-    i128::from(p.base) * (cum - p.funding_snapshot) / FUNDING_SCALE
+    let owed = i128::from(p.base) * (cum - p.funding_snapshot);
+    owed.div_euclid(FUNDING_SCALE) + i128::from(owed.rem_euclid(FUNDING_SCALE) != 0)
 }
+/// Unrealized P&L at the mark, rounded down for longs and shorts alike, so summed equity never
+/// exceeds what closing every position at the mark would pay.
 pub fn upnl(p: &PerpPosition, mark: u64) -> i128 {
-    i128::from(p.base) * i128::from(mark) / E6 - i128::from(p.entry_quote)
+    (i128::from(p.base) * i128::from(mark)).div_euclid(E6) - i128::from(p.entry_quote)
 }
 pub fn equity(a: &PerpAccount, r: &Risk) -> i128 {
     let mut e = i128::from(a.collateral);
@@ -38,9 +60,60 @@ pub fn equity(a: &PerpAccount, r: &Risk) -> i128 {
     }
     e
 }
-/// Initial margin covering positions plus resting orders on their worse side.
-pub fn initial_margin(a: &PerpAccount, r: &Risk) -> i128 {
-    let mut im = 0;
+/// Execution loss and maker fee reserved for one resting order (USDC base units).
+pub fn order_cost(bid: bool, base: u64, price: u64, mark: u64, maker_fee_ppm: u32) -> i128 {
+    let distance = if bid {
+        price.saturating_sub(mark)
+    } else {
+        mark.saturating_sub(price)
+    };
+    let loss = (u128::from(base) * u128::from(distance)).div_ceil(PPM);
+    let fee = (notional(base, price) * u128::from(maker_fee_ppm)).div_ceil(PPM);
+    (loss + fee) as i128
+}
+
+pub(crate) fn book_cost(book: &OrderBook, owner: Pubkey, mark: u64, fee: u32) -> i128 {
+    let mut total = 0;
+    for bids in [true, false] {
+        for index in 0..book.count(bids) {
+            let order = book.order(bids, index);
+            if order.owner == owner {
+                total += order_cost(bids, order.base, order.price, mark, fee);
+            }
+        }
+    }
+    total
+}
+
+/// Additional book accounts precede makers, in ascending market-index order. Only markets with
+/// existing reservations need a book. The selected trade book is already a named account.
+pub(crate) fn other_book_cost<'info>(
+    markets: [&Market; MARKETS],
+    account: &Account<'info, PerpAccount>,
+    selected: Option<usize>,
+    fee: u32,
+    remaining: &mut &'info [AccountInfo<'info>],
+) -> Result<i128> {
+    let mut total = 0;
+    for (i, (p, market)) in account.positions.iter().zip(markets).enumerate() {
+        if Some(i) == selected || (p.open_bids == 0 && p.open_asks == 0) {
+            continue;
+        }
+        let (info, tail) = remaining.split_first().ok_or(E::Parameter)?;
+        require_keys_eq!(info.key(), market.book, E::Parameter);
+        let loader = AccountLoader::<OrderBook>::try_from(info)?;
+        total += book_cost(&*loader.load()?, account.key(), market.mark_price, fee);
+        *remaining = tail;
+    }
+    Ok(total)
+}
+
+/// Per market reserve floor(max(|base + bids|, |base - asks|) * mark / 1e6 / leverage).
+/// Add each live order's ceil(base * adverse_distance / 1e6) and
+/// ceil(floor(base * price / 1e6) * maker_fee_ppm / 1e6), summed across both sides.
+/// Adverse distance is max(price - mark, 0) for bids and max(mark - price, 0) for asks.
+pub fn initial_margin(a: &PerpAccount, r: &Risk, resting_cost: i128) -> i128 {
+    let mut im = resting_cost;
     for (i, p) in a.positions.iter().enumerate() {
         let b = i128::from(p.base);
         let worst = (b + i128::from(p.open_bids))
@@ -67,8 +140,8 @@ pub fn position_notional(a: &PerpAccount, r: &Risk) -> i128 {
         .sum()
 }
 /// Hyperliquid's transfer rule: keep max(initial margin, 10% of position value).
-pub fn transfer_margin(a: &PerpAccount, r: &Risk) -> i128 {
-    initial_margin(a, r).max(position_notional(a, r) / 10)
+pub fn transfer_margin(a: &PerpAccount, r: &Risk, resting_cost: i128) -> i128 {
+    initial_margin(a, r, resting_cost).max(position_notional(a, r) / 10)
 }
 
 pub fn settle_funding(a: &mut PerpAccount, i: usize, cum: i128) -> Result<()> {
@@ -99,7 +172,11 @@ pub fn require_fresh(a: &PerpAccount, ms: [&Market; MARKETS], c: &Config) -> Res
 pub fn reducible(a: &PerpAccount, i: usize, buy: bool) -> u64 {
     let b = a.positions[i].base;
     if buy {
-        if b < 0 { b.unsigned_abs() } else { 0 }
+        if b < 0 {
+            b.unsigned_abs()
+        } else {
+            0
+        }
     } else if b > 0 {
         b.unsigned_abs()
     } else {
@@ -117,11 +194,24 @@ pub fn fill_account(
     price: u64,
     fee_ppm: u32,
 ) -> Result<u64> {
+    let before = a.positions[m.index as usize].base;
+    let fee = apply_trade(a, m, buy, base, price, fee_ppm)?;
+    book_trade(m, before, a.positions[m.index as usize].base, fee)?;
+    Ok(fee)
+}
+
+fn apply_trade(
+    a: &mut PerpAccount,
+    m: &Market,
+    buy: bool,
+    base: u64,
+    price: u64,
+    fee_ppm: u32,
+) -> Result<u64> {
     let i = m.index as usize;
     settle_funding(a, i, m.cum_funding)?;
-    let before = a.positions[i].base;
     let size = i128::from(base);
-    let quote = size * i128::from(price) / E6;
+    let quote = notional(base, price) as i128;
     let dir: i128 = if buy { 1 } else { -1 };
     {
         let p = &mut a.positions[i];
@@ -134,7 +224,11 @@ pub fn fill_account(
             let closing = size.min(open);
             let entry_close = i128::from(p.entry_quote) * closing / open;
             let exit = closing * i128::from(price) / E6;
-            let realized = if b > 0 { exit - entry_close } else { -exit - entry_close };
+            let realized = if b > 0 {
+                exit - entry_close
+            } else {
+                -exit - entry_close
+            };
             a.collateral = i64_of(i128::from(a.collateral) + realized)?;
             a.realized_pnl = i64_of(i128::from(a.realized_pnl) + realized)?;
             let p = &mut a.positions[i];
@@ -153,14 +247,17 @@ pub fn fill_account(
     let fee = units(ceil_mul_div(quote as u128, fee_ppm.into(), PPM)?)?;
     a.collateral = i64_of(i128::from(a.collateral) - i128::from(fee))?;
     a.fees_paid = i64_of(i128::from(a.fees_paid) + i128::from(fee))?;
-    a.volume = add(a.volume, quote as u64)?;
+    a.volume = add(a.volume, units(quote as u128)?)?;
+    Ok(fee)
+}
+
+fn book_trade(m: &mut Market, before: i64, after: i64, fee: u64) -> Result<()> {
     m.fees_accrued = add(m.fees_accrued, fee)?;
-    let after = a.positions[i].base;
     let long = |x: i64| x.max(0).unsigned_abs();
     let short = |x: i64| x.min(0).unsigned_abs();
     m.long_oi = add(sub(m.long_oi, long(before))?, long(after))?;
     m.short_oi = add(sub(m.short_oi, short(before))?, short(after))?;
-    Ok(fee)
+    Ok(())
 }
 
 fn reserve(a: &mut PerpAccount, i: usize, bids: bool, base: u64) -> Result<()> {
@@ -186,10 +283,10 @@ pub fn release(a: &mut PerpAccount, i: usize, bids: bool, base: u64, closed: boo
 }
 
 pub struct Spec {
-    pub buy: bool,
+    pub side: Side,
     pub price: u64,
     pub base: u64,
-    pub tif: u8,
+    pub tif: Tif,
     pub reduce_only: bool,
     pub client_id: u64,
 }
@@ -201,8 +298,13 @@ pub struct Outcome {
 }
 
 fn crosses(book: &OrderBook, s: &Spec) -> bool {
-    book.best(!s.buy)
-        .is_some_and(|o| if s.buy { o.price <= s.price } else { o.price >= s.price })
+    book.best(s.side == Side::Sell).is_some_and(|o| {
+        if s.side == Side::Buy {
+            o.price <= s.price
+        } else {
+            o.price >= s.price
+        }
+    })
 }
 
 /// Load maker accounts from `remaining_accounts`, in order. Rejects the taker and repeats.
@@ -234,6 +336,7 @@ pub fn execute(
     book: &mut OrderBook,
     m: &mut Market,
     c: &Config,
+    risk: &Risk,
     taker_key: Pubkey,
     taker: &mut PerpAccount,
     makers: &mut [Box<Account<PerpAccount>>],
@@ -241,31 +344,47 @@ pub fn execute(
     now: i64,
 ) -> Result<Outcome> {
     let i = m.index as usize;
-    require!(s.tif <= TIF_ALO && s.price > 0, E::Parameter);
+    require!(s.price > 0, E::Parameter);
     let mut remaining = s.base;
     if s.reduce_only {
-        remaining = remaining.min(reducible(taker, i, s.buy));
+        remaining = remaining.min(reducible(taker, i, s.side == Side::Buy));
         require!(remaining > 0, E::ReduceOnly);
     }
-    if s.tif == TIF_ALO {
+    if s.tif == Tif::Alo {
         require!(!crosses(book, &s), E::WouldCross);
     }
-    let maker_bids = !s.buy;
+    let maker_bids = s.side == Side::Sell;
     let mut out = Outcome::default();
     let mut fills = 0;
     while remaining > 0 && fills < MAX_FILLS {
-        let Some(o) = book.best(maker_bids) else { break };
-        if !(if s.buy { o.price <= s.price } else { o.price >= s.price }) {
+        let Some(o) = book.best(maker_bids) else {
+            break;
+        };
+        if !(if s.side == Side::Buy {
+            o.price <= s.price
+        } else {
+            o.price >= s.price
+        }) {
             break;
         }
         if o.owner == taker_key {
             // Self-trade prevention: expire the resting order and keep matching.
             book.remove(maker_bids, 0);
             release(taker, i, maker_bids, o.base, true);
-            emit!(OrderEvent { market: m.index, owner: o.owner, id: o.id, side: if maker_bids { BUY } else { SELL }, price: o.price, base: o.base, kind: 2 });
+            emit!(OrderEvent {
+                market: m.index,
+                owner: o.owner,
+                id: o.id,
+                side: s.side.opposite(),
+                price: o.price,
+                base: o.base,
+                kind: OrderEventKind::Expired
+            });
             continue;
         }
-        let Some(k) = makers.iter().position(|a| a.key() == o.owner) else { break };
+        let Some(k) = makers.iter().position(|a| a.key() == o.owner) else {
+            break;
+        };
         let maker = &mut makers[k];
         let mut size = remaining.min(o.base);
         if o.reduce_only != 0 {
@@ -273,13 +392,60 @@ pub fn execute(
             if can == 0 {
                 book.remove(maker_bids, 0);
                 release(maker, i, maker_bids, o.base, true);
-                emit!(OrderEvent { market: m.index, owner: o.owner, id: o.id, side: if maker_bids { BUY } else { SELL }, price: o.price, base: o.base, kind: 1 });
+                emit!(OrderEvent {
+                    market: m.index,
+                    owner: o.owner,
+                    id: o.id,
+                    side: s.side.opposite(),
+                    price: o.price,
+                    base: o.base,
+                    kind: OrderEventKind::Cancelled
+                });
                 continue;
             }
             size = size.min(can);
         }
-        let maker_fee = fill_account(maker, m, maker_bids, size, o.price, c.ex.maker_fee_ppm)?;
-        let taker_fee = fill_account(taker, m, s.buy, size, o.price, c.ex.taker_fee_ppm)?;
+        let mut projected = (***maker).clone();
+        let fee = apply_trade(
+            &mut projected,
+            m,
+            maker_bids,
+            size,
+            o.price,
+            c.ex.maker_fee_ppm,
+        );
+        let Some(maker_fee) = fee
+            .ok()
+            .filter(|_| equity(&projected, risk) >= maintenance_margin(&projected, risk))
+        else {
+            book.remove(maker_bids, 0);
+            release(maker, i, maker_bids, o.base, true);
+            emit!(OrderEvent {
+                market: m.index,
+                owner: o.owner,
+                id: o.id,
+                side: s.side.opposite(),
+                price: o.price,
+                base: o.base,
+                kind: OrderEventKind::Expired
+            });
+            continue;
+        };
+        book_trade(
+            m,
+            maker.positions[i].base,
+            projected.positions[i].base,
+            maker_fee,
+        )?;
+        maker.set_inner(projected);
+        let taker_fee = fill_account(
+            taker,
+            m,
+            s.side == Side::Buy,
+            size,
+            o.price,
+            c.ex.taker_fee_ppm,
+        )?;
         if size == o.base {
             book.remove(maker_bids, 0);
             release(maker, i, maker_bids, size, true);
@@ -296,7 +462,7 @@ pub fn execute(
             price: o.price,
             base: size,
             ts: now,
-            taker_side: if s.buy { BUY } else { SELL },
+            taker_side: s.side as u8,
             _pad: [0; 7],
         });
         emit!(FillEvent {
@@ -304,7 +470,7 @@ pub fn execute(
             maker: o.owner,
             taker: taker_key,
             maker_order: o.id,
-            taker_side: if s.buy { BUY } else { SELL },
+            taker_side: s.side,
             price: o.price,
             base: size,
             maker_fee,
@@ -315,13 +481,13 @@ pub fn execute(
         out.filled += size;
         fills += 1;
     }
-    let rest = remaining > 0 && (s.tif == TIF_GTC || s.tif == TIF_ALO) && !crosses(book, &s);
+    let rest = remaining > 0 && (s.tif == Tif::Gtc || s.tif == Tif::Alo) && !crosses(book, &s);
     if rest {
         require!(taker.open_orders < MAX_OPEN_ORDERS, E::TooManyOrders);
         book.seq += 1;
         out.id = book.seq;
         book.insert(
-            s.buy,
+            s.side == Side::Buy,
             Order {
                 owner: taker_key,
                 id: out.id,
@@ -333,10 +499,18 @@ pub fn execute(
                 _pad: [0; 7],
             },
         )?;
-        reserve(taker, i, s.buy, remaining)?;
+        reserve(taker, i, s.side == Side::Buy, remaining)?;
         taker.open_orders += 1;
         out.rested = remaining;
-        emit!(OrderEvent { market: m.index, owner: taker_key, id: out.id, side: if s.buy { BUY } else { SELL }, price: s.price, base: remaining, kind: 0 });
+        emit!(OrderEvent {
+            market: m.index,
+            owner: taker_key,
+            id: out.id,
+            side: s.side,
+            price: s.price,
+            base: remaining,
+            kind: OrderEventKind::Placed
+        });
     }
     m.best_bid = book.best_price(true);
     m.best_ask = book.best_price(false);
@@ -344,7 +518,12 @@ pub fn execute(
 }
 
 /// Remove every order of `owner` from the book, releasing reservations.
-pub fn cancel_all(book: &mut OrderBook, m: &mut Market, owner_key: Pubkey, owner: &mut PerpAccount) -> u32 {
+pub fn cancel_all(
+    book: &mut OrderBook,
+    m: &mut Market,
+    owner_key: Pubkey,
+    owner: &mut PerpAccount,
+) -> u32 {
     let i = m.index as usize;
     let mut n = 0;
     for bids in [true, false] {
@@ -354,7 +533,15 @@ pub fn cancel_all(book: &mut OrderBook, m: &mut Market, owner_key: Pubkey, owner
             if o.owner == owner_key {
                 book.remove(bids, j);
                 release(owner, i, bids, o.base, true);
-                emit!(OrderEvent { market: m.index, owner: owner_key, id: o.id, side: if bids { BUY } else { SELL }, price: o.price, base: o.base, kind: 1 });
+                emit!(OrderEvent {
+                    market: m.index,
+                    owner: owner_key,
+                    id: o.id,
+                    side: Side::from_bid(bids),
+                    price: o.price,
+                    base: o.base,
+                    kind: OrderEventKind::Cancelled
+                });
                 n += 1;
             } else {
                 j += 1;
@@ -406,7 +593,11 @@ pub fn refresh_market(m: &mut Market, book: &OrderBook, c: &Config, now: i64) {
     m.best_ask = ask;
     let two_sided = bid > 0 && ask > 0 && bid < ask;
     let mid = (i128::from(bid) + i128::from(ask)) / 2;
-    let last = if m.last_trade_price > 0 { i128::from(m.last_trade_price) } else { mid };
+    let last = if m.last_trade_price > 0 {
+        i128::from(m.last_trade_price)
+    } else {
+        mid
+    };
     let book_median = median3(bid.into(), ask.into(), last);
     // The first sample seeds the averages; it must not carry a long gap's weight.
     let dt = if m.ema_ts == 0 { 1 } else { now - m.ema_ts };
@@ -414,8 +605,20 @@ pub fn refresh_market(m: &mut Market, book: &OrderBook, c: &Config, now: i64) {
         let dt = dt as u128;
         let d150 = exp_neg_wad(dt * WAD / 150);
         let d30 = exp_neg_wad(dt * WAD / 30);
-        ema(&mut m.ema_basis_num, &mut m.ema_basis_den, mid - i128::from(oracle), dt, d150);
-        ema(&mut m.ema_book_num, &mut m.ema_book_den, book_median, dt, d30);
+        ema(
+            &mut m.ema_basis_num,
+            &mut m.ema_basis_den,
+            mid - i128::from(oracle),
+            dt,
+            d150,
+        );
+        ema(
+            &mut m.ema_book_num,
+            &mut m.ema_book_den,
+            book_median,
+            dt,
+            d30,
+        );
         m.ema_ts = now;
     }
     let o = i128::from(oracle);

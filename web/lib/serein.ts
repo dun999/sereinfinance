@@ -1,15 +1,12 @@
-// Every number on the page comes from data/snapshot.json, produced by model/serein_model.py
+// Every number on the page comes from model/snapshot.json, produced by model/serein_model.py
 // (Kamino public API + DefiLlama). Formulas here mirror the Python model.
-import snap from "@/data/snapshot.json";
+import snap from "../../model/snapshot.json";
 
-export const D = snap;
 export const P0 = snap.params.principal;
 export const K = snap.kamino_usdc_realized;
 export const SC = snap.scenarios;
-export const Q = snap.quotes;
 export const EX = snap.example;
 export const PROJ = snap.projection;
-export const JEN = snap.jensen_regime;
 export const DAILY = snap.daily_apy as unknown as [string, number][];
 
 export const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -18,13 +15,13 @@ export const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep
 export const cashRate = (apy: number) => Math.log1p(apy);
 /** Months for flat debt D to be repaid by principal P earning `apy` (decimal). */
 export const months = (debt: number, P: number, apy: number) => {
+  if (debt === 0) return 0;
   const r = cashRate(apy);
-  return r > 0 ? (debt / (P * r)) * 12 : Infinity;
+  return P > 0 && r > 0 ? (debt / (P * r)) * 12 : Infinity;
 };
 
 export const usd = (x: number, d = 2) =>
   "$" + x.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
-export const pct = (x: number, d = 2) => x.toFixed(d) + "%";
 
 const GEN = new Date(snap.generated_at);
 const start = Date.UTC(GEN.getUTCFullYear(), GEN.getUTCMonth(), GEN.getUTCDate());

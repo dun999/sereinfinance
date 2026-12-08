@@ -30,8 +30,6 @@ if [[ ! -f "$cache/$fixture" ]] || ! verified "$checksum" "$cache/$fixture"; the
     mv "$scratch/$fixture" "$cache/$fixture"
 fi
 
-# The existing Serein setup harness uses the regular Anchor IDL.
-if [[ ! -f target/idl/serein.json ]]; then anchor build; fi
 cargo build-sbf --manifest-path programs/serein/Cargo.toml --tools-version v1.57 \
     --arch v3 --features phoenix --sbf-out-dir "$cache"
 cargo test --locked --features phoenix --test protocol phoenix_proof -- --nocapture --test-threads=1

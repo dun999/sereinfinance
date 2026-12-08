@@ -4,7 +4,7 @@ import { Wallet } from "@anchor-lang/core";
 import { Connection, Keypair, SystemProgram, Transaction, type TransactionInstruction, clusterApiUrl } from "@solana/web3.js";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { SereinClient, confirmSignature, horizonFor, type ProtocolState } from "../sdk/src";
+import { SereinClient, confirmSignature, horizonFor, type ProtocolState } from "@serein/protocol";
 
 const ONE = 1_000_000n;
 const fmt = (e6: bigint) => (Number(e6) / 1e6).toFixed(2);

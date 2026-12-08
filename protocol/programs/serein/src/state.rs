@@ -1,18 +1,74 @@
 use crate::{error::ProtocolError as E, math::*};
 use anchor_lang::prelude::*;
 
-pub const MARKETS: usize = 3;
-pub const SLEEVES: usize = 3;
-pub const BOOK_DEPTH: usize = 48;
-pub const FILL_LOG: usize = 24;
-pub const TRIGGERS: usize = 8;
-pub const MAX_FILLS: usize = 16;
+// Anchor IDLs require fixed-width integer types. Keep usize dimensions for Rust arrays.
+pub mod dimensions {
+    use super::*;
+    #[constant]
+    pub const MARKETS: u8 = 3;
+    #[constant]
+    pub const SLEEVES: u8 = 3;
+    #[constant]
+    pub const BOOK_DEPTH: u8 = 48;
+    #[constant]
+    pub const FILL_LOG: u8 = 24;
+    #[constant]
+    pub const TRIGGERS: u8 = 8;
+}
+pub const MARKETS: usize = dimensions::MARKETS as usize;
+pub const SLEEVES: usize = dimensions::SLEEVES as usize;
+pub const BOOK_DEPTH: usize = dimensions::BOOK_DEPTH as usize;
+pub const FILL_LOG: usize = dimensions::FILL_LOG as usize;
+pub const TRIGGERS: usize = dimensions::TRIGGERS as usize;
+#[constant]
+pub const MAX_QUOTES: u8 = 24;
+#[constant]
+pub const MAX_FILLS: u8 = 16;
+#[constant]
 pub const MAX_OPEN_ORDERS: u16 = 40;
-pub const BUY: u8 = 0;
-pub const SELL: u8 = 1;
-pub const TIF_GTC: u8 = 0;
-pub const TIF_IOC: u8 = 1;
-pub const TIF_ALO: u8 = 2;
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, PartialEq, Eq, Default, InitSpace)]
+pub enum Side {
+    #[default]
+    Buy,
+    Sell,
+}
+
+impl Side {
+    pub fn from_bid(bid: bool) -> Self {
+        if bid {
+            Self::Buy
+        } else {
+            Self::Sell
+        }
+    }
+    pub fn opposite(self) -> Self {
+        match self {
+            Self::Buy => Self::Sell,
+            Self::Sell => Self::Buy,
+        }
+    }
+}
+
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, PartialEq, Eq, InitSpace)]
+pub enum Tif {
+    Gtc,
+    Ioc,
+    Alo,
+}
+
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, PartialEq, Eq, Default, InitSpace)]
+pub enum TriggerKind {
+    #[default]
+    TakeProfit,
+    StopLoss,
+}
+
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, PartialEq, Eq, InitSpace)]
+pub enum OrderEventKind {
+    Placed,
+    Cancelled,
+    Expired,
+}
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, InitSpace)]
 pub struct Params {
@@ -177,9 +233,7 @@ impl Strategy {
             return Ok(());
         }
         let elapsed = u128::try_from(now - self.last_accrual).map_err(|_| error!(E::Math))?;
-        let scaled = elapsed
-            .checked_mul(c.time_scale.into())
-            .ok_or(E::Math)?;
+        let scaled = elapsed.checked_mul(c.time_scale.into()).ok_or(E::Math)?;
         for (s, balance) in self.sleeves.iter_mut().zip(balances) {
             let per_year = u128::from(s.basis)
                 .checked_mul(cash_rate(s.apy_ppm)?)
@@ -202,11 +256,9 @@ impl Strategy {
     }
     /// Value per share in WAD. Shares are issued 1:1 with base units at an index of WAD.
     pub fn index(&self) -> u128 {
-        if self.total_shares == 0 {
-            WAD
-        } else {
-            self.value_wad() / self.total_shares
-        }
+        self.value_wad()
+            .checked_div(self.total_shares)
+            .unwrap_or(WAD)
     }
     pub fn blended_floor_ppm(&self) -> u32 {
         let w: u128 = self
@@ -308,9 +360,7 @@ impl Market {
     pub fn fresh(&self, c: &Config) -> Result<()> {
         let age = Clock::get()?.unix_timestamp - self.oracle_ts;
         require!(
-            self.oracle_price > 0
-                && self.mark_price > 0
-                && age <= i64::from(c.max_oracle_age_secs),
+            self.oracle_price > 0 && self.mark_price > 0 && age <= i64::from(c.max_oracle_age_secs),
             E::Stale
         );
         Ok(())
@@ -333,10 +383,9 @@ pub struct PerpPosition {
 pub struct Trigger {
     pub active: bool,
     pub market: u8,
-    /// 0 take profit, 1 stop loss.
-    pub kind: u8,
+    pub kind: TriggerKind,
     /// Side of the closing order: SELL closes a long, BUY closes a short.
-    pub side: u8,
+    pub side: Side,
     pub trigger_price: u64,
     /// Zero executes as a market order, otherwise a reduce-only limit order at this price.
     pub limit_price: u64,
@@ -458,7 +507,13 @@ impl OrderBook {
         // Price priority, then time: insert after every order at an equal or better price.
         let at = side[..n]
             .iter()
-            .position(|x| if bids { x.price < o.price } else { x.price > o.price })
+            .position(|x| {
+                if bids {
+                    x.price < o.price
+                } else {
+                    x.price > o.price
+                }
+            })
             .unwrap_or(n);
         side.copy_within(at..n, at + 1);
         side[at] = o;
@@ -516,7 +571,7 @@ pub struct FillEvent {
     pub maker: Pubkey,
     pub taker: Pubkey,
     pub maker_order: u64,
-    pub taker_side: u8,
+    pub taker_side: Side,
     pub price: u64,
     pub base: u64,
     pub maker_fee: u64,
@@ -528,11 +583,10 @@ pub struct OrderEvent {
     pub market: u8,
     pub owner: Pubkey,
     pub id: u64,
-    pub side: u8,
+    pub side: Side,
     pub price: u64,
     pub base: u64,
-    /// 0 placed, 1 cancelled, 2 expired by self-trade prevention.
-    pub kind: u8,
+    pub kind: OrderEventKind,
 }
 #[event]
 pub struct FundingEvent {
@@ -550,4 +604,23 @@ pub struct LiquidationEvent {
     pub backstop: bool,
     pub equity: i64,
     pub maintenance: i64,
+}
+
+#[cfg(test)]
+mod layout_tests {
+    use super::*;
+
+    #[test]
+    fn deployed_account_sizes() {
+        // Changing these sizes breaks deployed devnet accounts and requires a migration.
+        assert_eq!(8 + Config::INIT_SPACE, 259);
+        assert_eq!(8 + Market::INIT_SPACE, 392);
+        assert_eq!(8 + std::mem::size_of::<OrderBook>(), 10_048);
+        assert_eq!(8 + PerpAccount::INIT_SPACE, 495);
+        assert_eq!(8 + Pool::INIT_SPACE, 113);
+        assert_eq!(8 + Strategy::INIT_SPACE, 149);
+        assert_eq!(8 + UserAccount::INIT_SPACE, 115);
+        #[cfg(feature = "phoenix")]
+        assert_eq!(8 + crate::PhoenixSeat::INIT_SPACE, 81);
+    }
 }

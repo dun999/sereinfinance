@@ -1,10 +1,13 @@
 //! Pyth sponsored price feeds, read directly from the Pyth Solana Receiver's `PriceUpdateV2`
-//! accounts. Pyth keeps these accounts fresh on devnet and mainnet. No API key, no keeper.
+//! accounts (standard or Pro-compatible receiver). Pyth keeps these accounts fresh on devnet and mainnet. No API key, no keeper.
 use crate::error::ProtocolError as E;
 use anchor_lang::prelude::*;
 
+/// Owner of Pyth's standard sponsored price feed accounts (push oracle `pythWSnsw…`, shard 0).
+/// Pyth keeps these fresh on devnet and mainnet.
+pub const PYTH_RECEIVER: Pubkey = pubkey!("rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ");
 /// Owner of Pyth's "Pro-compatible" price update accounts (`@pythnetwork/pyth-solana-receiver` 0.17).
-pub const PYTH_RECEIVER: Pubkey = pubkey!("rec2HHDDnjLfj4kE7VyEtFA1HPGQLK33259532cRyHp");
+pub const PYTH_RECEIVER_PRO: Pubkey = pubkey!("rec2HHDDnjLfj4kE7VyEtFA1HPGQLK33259532cRyHp");
 const DISCRIMINATOR: [u8; 8] = [0x22, 0xf1, 0x23, 0x63, 0x9d, 0x7e, 0xf4, 0xcd];
 
 pub struct PythPrice {
@@ -27,7 +30,10 @@ fn scale(value: i128, expo: i32) -> Result<u64> {
 /// Layout: discriminator, write authority (32), verification level (Full = 0x01), then
 /// PriceFeedMessage { feed_id [32], price i64, conf u64, exponent i32, publish_time i64, ... }.
 pub fn read_pyth(info: &AccountInfo, feed_id: &[u8; 32], max_conf_ppm: u32) -> Result<PythPrice> {
-    require_keys_eq!(*info.owner, PYTH_RECEIVER, E::Oracle);
+    require!(
+        *info.owner == PYTH_RECEIVER || *info.owner == PYTH_RECEIVER_PRO,
+        E::Oracle
+    );
     let d = info.try_borrow_data()?;
     require!(d.len() >= 101 && d[..8] == DISCRIMINATOR, E::Oracle);
     require!(d[40] == 1, E::Oracle); // Full Wormhole verification only.

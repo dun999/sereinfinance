@@ -10,9 +10,9 @@ authority=$(solana-keygen pubkey "$wallet")
 program=$(grep -oP 'declare_id!\("\K[^"]+' programs/serein/src/lib.rs)  # fresh clones get a random target/deploy keypair
 ledger="${LEDGER:-.anchor/localnet-ledger}"
 rpc=http://127.0.0.1:8899
-pyth=(7AviUf9nL62mcxNbQGKm4nKDQnPjswo6c5MX4D57HmyE APgzQGGdv2qCgBkX6aHVkrGePtBVDDg68GiqaM7rmtf5 7odryi4WfoMFHtv2eubdMgP1pqQMmdiXSK1N2tqZ2nRH)
+oracle_accounts=$(npx tsx -e 'import { MARKETS } from "./sdk/src/addresses"; for (const market of MARKETS) console.log(market.pythAccount.toBase58())')
 clones=()
-for a in "${pyth[@]}"; do clones+=(--maybe-clone "$a"); done
+while IFS= read -r account; do clones+=(--clone "$account"); done <<< "$oracle_accounts"
 [[ -f target/deploy/serein.so ]] || anchor build
 solana-test-validator --reset --quiet --ledger "$ledger" --url devnet "${clones[@]}" \
   --upgradeable-program "$program" target/deploy/serein.so "$authority" &

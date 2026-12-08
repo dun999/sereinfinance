@@ -8,6 +8,7 @@ pub const PPM: u128 = 1_000_000;
 pub const PPB: i128 = 1_000_000_000;
 pub const E6: i128 = 1_000_000;
 pub const YEAR: u128 = 31_557_600;
+#[constant]
 pub const MAX_HORIZON_MONTHS: u8 = 36;
 /// Funding payment (USDC e6) = base_e6 × Δcum_funding / FUNDING_SCALE, where cum_funding sums rate_ppb × oracle_e6.
 pub const FUNDING_SCALE: i128 = 1_000_000_000_000_000;
@@ -157,7 +158,12 @@ pub fn months_to_repay(debt: u64, principal: u64, apy_ppm: u32) -> Result<Option
 
 /// Hyperliquid funding: F_8h = P + clamp(I - P, -c, +c), paid hourly at F_8h / 8, capped per hour.
 /// Returns the hourly rate in ppb.
-pub fn hourly_funding_ppb(avg_premium_ppb: i128, interest_ppb_8h: i128, clamp_ppb: i128, cap_ppb_hour: i128) -> i128 {
+pub fn hourly_funding_ppb(
+    avg_premium_ppb: i128,
+    interest_ppb_8h: i128,
+    clamp_ppb: i128,
+    cap_ppb_hour: i128,
+) -> i128 {
     let f8 = avg_premium_ppb + (interest_ppb_8h - avg_premium_ppb).clamp(-clamp_ppb, clamp_ppb);
     (f8 / 8).clamp(-cap_ppb_hour, cap_ppb_hour)
 }
@@ -165,6 +171,24 @@ pub fn hourly_funding_ppb(avg_premium_ppb: i128, interest_ppb_8h: i128, clamp_pp
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn checked_arithmetic() {
+        assert_eq!(i64_of(-7).unwrap(), -7);
+        assert_eq!(i64_of(i64::MAX.into()).unwrap(), i64::MAX);
+        assert!(i64_of(i128::from(i64::MAX) + 1).is_err());
+        assert_eq!(add(2, 3).unwrap(), 5);
+        assert!(add(u64::MAX, 1).is_err());
+        assert_eq!(sub(5, 3).unwrap(), 2);
+        assert!(sub(3, 5).is_err());
+    }
+    #[test]
+    fn exp_neg_wad_golden_outputs() {
+        // e^-0.25, e^-2 and e^-20: the series alone, and the halving and squaring path.
+        assert_eq!(exp_neg_wad(WAD / 4), 778_800_783_072);
+        assert_eq!(exp_neg_wad(2 * WAD), 135_335_283_236);
+        assert_eq!(exp_neg_wad(20 * WAD), 2_061);
+        assert_eq!(exp_neg_wad(40 * WAD - 1), 0);
+    }
     #[test]
     fn model_snapshot() {
         for (n, b, c) in [
@@ -221,10 +245,16 @@ mod tests {
         let p = 10_000_000;
         let f8 = p + (100_000 - p).clamp(-500_000, 500_000);
         assert_eq!(f8, 9_500_000);
-        assert_eq!(hourly_funding_ppb(p, 100_000, 500_000, 5_000_000), 9_500_000 / 8);
+        assert_eq!(
+            hourly_funding_ppb(p, 100_000, 500_000, 5_000_000),
+            9_500_000 / 8
+        );
         // A balanced book pays the 0.01% / 8 h interest component hourly.
         assert_eq!(hourly_funding_ppb(0, 100_000, 500_000, 5_000_000), 12_500);
         // Capped at 0.5% an hour.
-        assert_eq!(hourly_funding_ppb(1_000_000_000, 100_000, 500_000, 5_000_000), 5_000_000);
+        assert_eq!(
+            hourly_funding_ppb(1_000_000_000, 100_000, 500_000, 5_000_000),
+            5_000_000
+        );
     }
 }

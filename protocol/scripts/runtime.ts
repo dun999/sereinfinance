@@ -9,7 +9,7 @@ import {
   Transaction,
   type TransactionInstruction,
 } from "@solana/web3.js";
-import { SereinClient, confirmSignature } from "../sdk/src";
+import { SereinClient, confirmSignature } from "@serein/protocol";
 
 export function runtime() {
   const signer = Keypair.fromSecretKey(

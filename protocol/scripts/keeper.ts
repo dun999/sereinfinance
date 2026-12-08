@@ -12,8 +12,8 @@ import {
   type BookView,
   type PerpAccountView,
   type ProtocolState,
-  type TriggerView,
-} from "../sdk/src";
+  triggerFires,
+} from "@serein/protocol";
 import { pythPrices, sleeveApysPpm } from "./feeds";
 import { attempt, runtime } from "./runtime";
 
@@ -45,12 +45,6 @@ const MAX_SKEW_BPS = 25n;
 
 const budget = (units = 400_000) => ComputeBudgetProgram.setComputeUnitLimit({ units });
 const usd = (e6: bigint) => (Number(e6) / 1e6).toFixed(2);
-
-function fires(t: TriggerView, mark: bigint) {
-  const above = mark >= t.triggerPriceE6;
-  const below = mark <= t.triggerPriceE6;
-  return (t.side === "sell") === (t.kind === "tp") ? above : below;
-}
 
 // A rate-limited (429) RPC call inside a library can reject outside any await.
 // Log it and keep running instead of letting Node exit on an unhandled rejection.
@@ -142,7 +136,7 @@ async function main() {
           if (a.positions.length || a.openOrders) await liquidate(a, p, books);
           for (const t of a.triggers) {
             const m = p.markets[t.market];
-            if (!fires(t, m.markPriceE6)) continue;
+            if (!triggerFires(t.side, t.kind, t.triggerPriceE6, m.markPriceE6)) continue;
             await attempt("trigger " + a.address.toBase58().slice(0, 6), async () => {
               const pos = a.raw[t.market].base;
               const size = t.sizeE6 > 0n ? t.sizeE6 : pos < 0n ? -pos : pos;
